@@ -1,0 +1,1336 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Documentation for the open source MeshCore firmware">
+      
+      
+      
+        <link rel="canonical" href="https://meshcore-dev.github.io/meshcore/fork-guide/">
+      
+      
+        <link rel="prev" href="../firmware-releases/">
+      
+      
+        <link rel="next" href="../kiss_modem_protocol/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Fork user guide - MeshCore Docs</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../_stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    <body dir="ltr">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#fork-user-guide" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="MeshCore Docs" class="md-header__button md-logo" aria-label="MeshCore Docs" data-md-component="logo">
+      
+  <img src="../_assets/meshcore.svg" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            MeshCore Docs
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Fork user guide
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/meshcore-dev/meshcore/" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    meshcore-dev/meshcore
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="MeshCore Docs" class="md-nav__button md-logo" aria-label="MeshCore Docs" data-md-component="logo">
+      
+  <img src="../_assets/meshcore.svg" alt="logo">
+
+    </a>
+    MeshCore Docs
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/meshcore-dev/meshcore/" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    meshcore-dev/meshcore
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Documentation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cli_commands/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cli commands
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../companion_protocol/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Companion Protocol
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../docs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Docs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../documentation-review/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Documentation review — 2026-11-26
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../e290-companion-ota/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    E290 companion and LoRa OTA sender
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Frequently Asked Questions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../firmware-releases/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Build and publish firmware releases
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fork user guide
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fork user guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#build-selection" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Build selection
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#receiver-update-sequence" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Receiver update sequence
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#radio-speed-and-transfer-recovery" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Radio speed and transfer recovery
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#companion-controls-and-cli" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Companion controls and CLI
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#transfer-sessions-and-changing-sender" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Transfer sessions and changing sender
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#repeater-sensor-and-room-management" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Repeater, sensor and room management
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#battery-and-boosted-lto-systems" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Battery and boosted LTO systems
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#maintainer-release-checklist" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Maintainer release checklist
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../kiss_modem_protocol/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MeshCore KISS Modem Protocol
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../lora-ota/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Direct LoRa OTA receivers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../lora-sender-e290/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Legacy E290 dedicated sender
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../nrf52_power_management/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Nrf52 power management
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../number_allocations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Number Allocations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../packet_format/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Packet Format
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../payloads/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Payload Format
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../qr_codes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    QR Codes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../radio_presets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Radio Presets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../runtime_battery_protection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Repeater and sensor battery management
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../stats_binary_frames/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stats Binary Frame Structures
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../terminal_chat_cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Terminal Chat CLI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#build-selection" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Build selection
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#receiver-update-sequence" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Receiver update sequence
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#radio-speed-and-transfer-recovery" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Radio speed and transfer recovery
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#companion-controls-and-cli" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Companion controls and CLI
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#transfer-sessions-and-changing-sender" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Transfer sessions and changing sender
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#repeater-sensor-and-room-management" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Repeater, sensor and room management
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#battery-and-boosted-lto-systems" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Battery and boosted LTO systems
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#maintainer-release-checklist" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Maintainer release checklist
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+    <a href="https://github.com/meshcore-dev/meshcore/edit/main/docs/fork-guide.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
+    </a>
+  
+  
+
+
+<h1 id="fork-user-guide">Fork user guide</h1>
+<p>This guide describes the source in the v1.18-based LoRa OTA fork. Environment
+names come from <code>variants/*/platformio.ini</code>; presence here is not a claim that
+every board has completed hardware testing.</p>
+<h2 id="build-selection">Build selection</h2>
+<table>
+<thead>
+<tr>
+<th>Device / purpose</th>
+<th>Example environment</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RAK4631 receiver</td>
+<td><code>RAK_4631_repeater</code>, <code>RAK_4631_sensor</code>, <code>RAK_4631_room_server</code></td>
+</tr>
+<tr>
+<td>RAK3401 receiver</td>
+<td><code>RAK_3401_repeater</code>, <code>RAK_3401_sensor</code>, <code>RAK_3401_room_server</code></td>
+</tr>
+<tr>
+<td>XIAO nRF52 receiver</td>
+<td><code>Xiao_nrf52_repeater</code>, <code>Xiao_nrf52_sensor</code></td>
+</tr>
+<tr>
+<td>E290 companion sender, BLE/Wi-Fi</td>
+<td><code>Heltec_E290_companion_ble_wifi_ota</code></td>
+</tr>
+<tr>
+<td>E290 Wi-Fi companion sender</td>
+<td><code>Heltec_E290_companion_wifi_ota</code></td>
+</tr>
+<tr>
+<td>E290 8MB companion sender</td>
+<td><code>Heltec_E290_companion_ble_wifi_ota_8MB</code></td>
+</tr>
+<tr>
+<td>E290 amplified-radio companion</td>
+<td><code>Heltec_E290_2W</code></td>
+</tr>
+<tr>
+<td>Wio Tracker L1 Pro sender</td>
+<td><code>WioTrackerL1Pro_companion_ble_ota</code></td>
+</tr>
+<tr>
+<td>T-Echo Card CLI sender</td>
+<td><code>LilyGo_T-Echo_Card_companion_ble_ota</code></td>
+</tr>
+<tr>
+<td>ThinkNode M1 CLI/display sender</td>
+<td><code>ThinkNode_M1_companion_ble_ota</code></td>
+</tr>
+<tr>
+<td>XIAO S3 WIO sensor/repeater</td>
+<td><code>Xiao_S3_WIO_sensor</code>, <code>Xiao_S3_WIO_repeater</code></td>
+</tr>
+</tbody>
+</table>
+<p>Check the variant INI before choosing additional receiver environments (including
+SenseCAP Solar and ESP32 OTA configurations). ESP32 OTA uses application/partition
+support, not an Adafruit nRF52 bootloader. Do not mix firmware between MCU families.
+The Wio Tracker L1 Pro sender in this tree uses nRF52/QSPI code, not ESP32 storage.</p>
+<pre><code class="language-sh">pio run -e RAK_4631_repeater
+pio run -e WioTrackerL1Pro_companion_ble_ota
+</code></pre>
+<p>Use the PlatformIO environment's upload procedure or the release-specific
+installation instructions. A new ESP32 partition layout requires installation
+of the partition table as well as the application. Preserve node settings and
+firmware files before formatting or changing layouts.</p>
+<h2 id="receiver-update-sequence">Receiver update sequence</h2>
+<ol>
+<li>Install the paired board-specific receiver bootloader/application where required.</li>
+<li>Preload the sender with the correct application-only <code>.bin</code> image. Do not use a
+   bootloader/SoftDevice ZIP, UF2, HEX, or merged ESP32 flash image as an nRF52 payload.</li>
+<li>In the authenticated receiver administration CLI, issue:</li>
+</ol>
+<p><code>text
+   start loraota 912.000 600</code></p>
+<ol>
+<li>Retain the complete reply and its 32-hex-digit session key. The paired companion
+   can capture the reply to an outgoing arm command; discovery alone does not
+   supply the key. The nRF52 reply advertises a ten-second transition grace period.</li>
+<li>Enter sender mode, select the receiver/session and matching firmware, and send.</li>
+<li>Return to companion mode and verify the updated receiver's version and operation.</li>
+</ol>
+<p>Read <a href="../lora-ota/">receiver details</a>. An interrupted single-bank nRF52 application
+write cannot restore the old application. Retain the session and retry with the
+paired recovery-capable bootloader; USB/BLE recovery depends on installed support.</p>
+<h2 id="radio-speed-and-transfer-recovery">Radio speed and transfer recovery</h2>
+<p>The shared adaptive sender is <code>examples/simple_sensor/lora_sender/Protocol.cpp</code>.
+Companion transports enable adaptive operation; do not infer that an older
+standalone sender has the same transport behavior merely from shared code.</p>
+<table>
+<thead>
+<tr>
+<th>Level</th>
+<th>Mode</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>LoRa SF7 / BW250 / CR4/5</td>
+</tr>
+<tr>
+<td>1</td>
+<td>LoRa SF6 / BW250 / CR4/5</td>
+</tr>
+<tr>
+<td>2</td>
+<td>LoRa SF5 / BW250 / CR4/5</td>
+</tr>
+<tr>
+<td>3</td>
+<td>LoRa SF5 / BW500 / CR4/5</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Optional GFSK 300 kbit/s, 75 kHz deviation, approximately 467 kHz RX bandwidth</td>
+</tr>
+</tbody>
+</table>
+<p>Discovery/recovery starts at robust LoRa. After the first acknowledged data block,
+the sender can fast-start at its current LoRa speed ceiling. Normal LoRa upshifts
+require 20 clean DATA acknowledgements; entry/re-entry from SF5/BW500 to GFSK
+requires 50. GFSK is optional and verifies three authenticated round-trip probes.
+Five retry events request a downshift. More serious link/control failures return
+to robust discovery settings after a recovery pause rather than just one step.</p>
+<p>Configuration ACK timeout is 2s; the radio-switch guard is 500ms. Link recovery
+normally waits 12s to allow the paired receiver's 10s fallback. Adaptive mode
+aborts after 120s without firmware progress. These are different timers; a pause
+does not necessarily mean the whole transfer has failed. Consult the source for
+per-packet retry timing and release notes for paired receiver requirements.</p>
+<h2 id="companion-controls-and-cli">Companion controls and CLI</h2>
+<p>E290 and Wio use their display/menu and USB CLI for sender operation. T-Echo Card
+and ThinkNode M1 additionally expose the richer <code>cli_ota</code> command family. In
+E290/Wio sender mode the normal BLE/IP companion interfaces are suspended; use
+local controls/USB. The nRF CLI sender builds keep BLE available for local CLI
+control. Mesh chat forwarding is not running on the radio used for firmware.</p>
+<p>Common local sender commands include:</p>
+<pre><code class="language-text">ota status
+ota targets
+ota sender 912.000
+ota target 1
+ota cancel
+ota companion
+</code></pre>
+<p>For T-Echo Card / ThinkNode M1:</p>
+<pre><code class="language-text">ota help
+ota help 2
+ota help 3
+ota help 4
+ota files
+ota select RAK4631_REPEATER.bin
+ota fsk on
+ota send
+ota progress
+ota rf
+ota error
+</code></pre>
+<p>The richer CLI also supplies <code>ota put begin/data/end</code> file upload and storage
+inspection. Use its help for arguments. Those commands are not advertised as
+universal across E290/Wio implementations. Use the device's menu for GFSK and
+file selection where no corresponding CLI command exists.</p>
+<p>USB mass-storage and local firmware reads have exclusive ownership. Eject safely
+and leave USB file-transfer mode before selecting/sending firmware. Formatting
+storage erases the firmware volume; it is not an ordinary Wi-Fi setup step.
+For Wio, a missing QSPI device is a storage fault, not an instruction to repeatedly
+format. ThinkNode M1 is e-paper: display updates are intentionally limited.</p>
+<h2 id="transfer-sessions-and-changing-sender">Transfer sessions and changing sender</h2>
+<p>Saved sessions persist across reboot. A second sender needs the same session and
+matching application file, not merely the receiver's name.</p>
+<pre><code class="language-text">ota targets
+ota export 1
+</code></pre>
+<p>Copy the returned token to the other sender with <code>ota import TOKEN</code>. <code>ota save</code>
+and <code>ota load</code> export/import the supported session file; local storage must be
+available and not owned by USB. To receive a token through a private MeshCore
+channel, use <code>ota listen CHANNEL_INDEX</code>, then <code>ota pending</code> and <code>ota accept</code> or
+<code>ota reject</code>. Listening is temporary until reboot or <code>ota listen off</code>.
+These are explicit import/accept operations, not automatic key broadcast.
+Transfer tokens contain session authority: share only with intended operators.
+<code>ota forget all</code> removes stored sessions. Cancelling a transfer retains them.</p>
+<h2 id="repeater-sensor-and-room-management">Repeater, sensor and room management</h2>
+<p>Use the normal authenticated management CLI through a companion. <code>start loraota</code>
+is available only in receiver builds with matching OTA integration. <code>rcli status</code>
+is implemented in this tree's repeater and sensor CLI. Reliable CLI negotiation
+also requires compatible, RCLI-enabled endpoints; a board name alone does not
+prove the build flags enable it. Do not advertise <code>rcli status</code> as a universal
+room/companion command.</p>
+<p>Sensor integrations depend on build flags and detected hardware. XIAO S3 sensor
+configuration includes Bosch autodetection/BME680 BSEC and INA detection flags;
+BME/INA capabilities are not identical across every repeater/sensor environment.
+Use <code>bme status</code> / <code>ina status</code> where that sensor build implements them.</p>
+<p>The XIAO S3 expansion OLED uses the existing I2C bus. Its USER input is D1;
+the Grove relay signal is A0/D0. See <code>variants/xiao_s3_wio</code> and
+<code>src/helpers/XiaoGroveRelay.h</code> for board guards. Do not confuse GPIO0/BOOT with
+the expansion USER button or connect the relay to the OLED control signal.</p>
+<h2 id="battery-and-boosted-lto-systems">Battery and boosted LTO systems</h2>
+<p><a href="../runtime_battery_protection/">Runtime battery management</a> applies to selected
+nRF52 repeater/sensor builds. <a href="../ina3221_battery_protection.txt">INA3221 setup</a>
+documents source/channel selection, persistent thresholds and CPU fallback.
+<code>battery status</code> shows active settings; <code>battery config</code> shows saved settings.
+E290 companion protection is separate and does not gain INA source selection
+from the nRF52 patch. Room servers are outside that runtime battery integration.</p>
+<h2 id="maintainer-release-checklist">Maintainer release checklist</h2>
+<ul>
+<li>Record upstream release/tag and fork source commit; build from a clean tag.</li>
+<li>List exact environments, dependency/tool versions and receiver/bootloader pairing.</li>
+<li>Separate application BINs, local-install images and bootloader DFU packages.</li>
+<li>Publish SHA-256 checksums and installation/recovery instructions.</li>
+<li>State which targets compiled and which passed hardware tests; document migrations.</li>
+<li>Preserve licenses and exclude credentials, live identities and session tokens.</li>
+<li>Review each new upstream release and document the integration status, consistent
+  with the commitment in the repository README.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["content.action.edit", "content.code.copy", "search.highlight", "search.suggest"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>
