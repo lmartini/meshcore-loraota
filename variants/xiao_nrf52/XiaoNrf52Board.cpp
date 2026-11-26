@@ -21,6 +21,12 @@ void XiaoNrf52Board::initiateShutdown(uint8_t reason) {
   pinMode(VBAT_ENABLE, OUTPUT);
   digitalWrite(VBAT_ENABLE, enable_lpcomp ? LOW : HIGH);
 
+  if (reason == SHUTDOWN_REASON_LOW_VOLTAGE) {
+    // Keep SX1262 in hardware reset and release the I2C sensor bus.
+    digitalWrite(P_LORA_RESET, LOW);
+    pinMode(P_LORA_RESET, OUTPUT);
+    Wire.end();
+  }
   if (enable_lpcomp) {
     configureVoltageWake(power_config.lpcomp_ain_channel, power_config.lpcomp_refsel);
   }
@@ -29,7 +35,9 @@ void XiaoNrf52Board::initiateShutdown(uint8_t reason) {
 }
 #endif // NRF52_POWER_MANAGEMENT
 
-void XiaoNrf52Board::begin() {
+void XiaoNrf52Board::begin() { beginImpl(false); }
+void XiaoNrf52Board::beginForRadioStartup() { beginImpl(true); }
+void XiaoNrf52Board::beginImpl(bool defer_radio) {
   NRF52BoardDCDC::begin();
 
   // Configure battery voltage ADC
@@ -57,9 +65,14 @@ void XiaoNrf52Board::begin() {
 
 #ifdef NRF52_POWER_MANAGEMENT
   // Boot voltage protection check (may not return if voltage too low)
-  checkBootVoltage(&power_config);
+  if (defer_radio) pwrmgtInit();
+  else checkBootVoltage(&power_config);
 #endif
 
+  if (defer_radio) {
+    digitalWrite(P_LORA_RESET, LOW);
+    pinMode(P_LORA_RESET, OUTPUT);
+  }
   delay(10);  // Give sx1262 some time to power up
 }
 

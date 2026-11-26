@@ -1,4 +1,21 @@
 #include "SensorMesh.h"
+#if defined(RUNTIME_BATTERY_PROTECTION) && defined(NRF52_POWER_MANAGEMENT) && !defined(ETHERNET_ENABLED)
+#include <helpers/RuntimeBatteryGuard.h>
+extern RuntimeBatteryGuard battery_guard;
+#endif
+#ifdef MESHCORE_LORA_OTA
+#include <helpers/nrf52/LoraOTA.h>
+
+void SensorMesh::logTx(mesh::Packet* pkt, int len) {
+  mesh::Mesh::logTx(pkt, len);
+  nrf52_lora_ota::replyTxComplete(pkt, true);
+}
+
+void SensorMesh::logTxFail(mesh::Packet* pkt, int len) {
+  mesh::Mesh::logTxFail(pkt, len);
+  nrf52_lora_ota::replyTxComplete(pkt, false);
+}
+#endif
 #include <helpers/RoutingPolicy.h>
 #include <helpers/sensors/LPPDataHelpers.h>
 
@@ -151,6 +168,7 @@ uint8_t SensorMesh::handleRequest(ClientInfo* from, uint32_t sender_timestamp, u
     telemetry.reset();
     telemetry.addVoltage(TELEM_CHANNEL_SELF, (float)board.getBattMilliVolts() / 1000.0f);
     // query other sensors -- target specific
+    appendCustomTelemetry(perm_mask, telemetry);
     sensors.querySensors(0xFF & perm_mask, telemetry);  // allow all telemetry permissions for admin or guest
     // TODO: let requester know permissions they have:  telemetry.addPresence(TELEM_CHANNEL_SELF, perms);
     float temperature = board.getMCUTemperature();
@@ -414,6 +432,7 @@ uint8_t SensorMesh::handleLoginReq(const mesh::Identity& sender, const uint8_t* 
 }
 
 void SensorMesh::handleCommand(ClientInfo* from, uint32_t sender_timestamp, char* command, char* reply) {
+
   if (region_load_active) {
     if (StrHelper::isBlank(command)) {  // empty/blank line, signal to terminate 'load' operation
       region_map = temp_map;  // copy over the temp instance as new current map
@@ -456,6 +475,26 @@ void SensorMesh::handleCommand(ClientInfo* from, uint32_t sender_timestamp, char
     command += 3;
   }
 
+  if (strcmp(command, "rcli status") == 0) {
+#ifdef RCLI
+    _rcli.status(from ? from->id.pub_key : nullptr, millis(), reply, 128);
+#else
+    (void)from;
+    strcpy(reply, "RCLI disabled (not compiled in)");
+#endif
+    return;
+  }
+
+#if defined(RUNTIME_BATTERY_PROTECTION) && defined(NRF52_POWER_MANAGEMENT) && !defined(ETHERNET_ENABLED)
+  if (!strncmp(command, "battery", 7) &&
+      (!command[7] || command[7] == '.' || command[7] == ' ')) {
+    if (from && !from->isAdmin()) {
+      strcpy(reply, "ERR admin only");
+      return;
+    }
+    if (battery_guard.handleCommand(command, reply)) return;
+  }
+#endif
   // first, see if this is a custom-handled CLI command (ie. in main.cpp)
   if (handleCustomCommand(sender_timestamp, command, reply)) {
     return;   // command has been handled
@@ -536,6 +575,9 @@ mesh::DispatcherAction SensorMesh::onRecvPacket(mesh::Packet* pkt) {
 }
 
 void SensorMesh::onAnonDataRecv(mesh::Packet* packet, const uint8_t* secret, const mesh::Identity& sender, uint8_t* data, size_t len) {
+#ifdef RCLI
+  if (len < 4) return;
+#endif
   if (packet->getPayloadType() == PAYLOAD_TYPE_ANON_REQ) {  // received an initial request by a possible admin client (unknown at this stage)
     uint32_t timestamp;
     memcpy(&timestamp, data, 4);
@@ -551,6 +593,10 @@ void SensorMesh::onAnonDataRecv(mesh::Packet* packet, const uint8_t* secret, con
     }
 
     if (reply_len == 0) return;   // invalid request
+#ifdef RCLI
+    if (data[4] == 0 || data[4] >= ' ')
+      reply_len = _rcli.login(*this, sender, data, len, 4, reply_data, reply_len);
+#endif
 
     if (packet->isRouteFlood()) {
       // let this sender know path TO here, so they can use sendDirect(), and ALSO encode the response
@@ -609,6 +655,9 @@ void SensorMesh::onPeerDataRecv(mesh::Packet* packet, uint8_t type, int sender_i
   }
 
   ClientInfo* from = acl.getClientByIdx(i);
+#ifdef RCLI
+  if (_rcli.handle(*this, from, packet, type, data, len, millis())) return;
+#endif
 
   if (type == PAYLOAD_TYPE_REQ) {  // request (from a known contact)
     uint32_t timestamp;
@@ -670,9 +719,18 @@ void SensorMesh::onPeerDataRecv(mesh::Packet* packet, uint8_t type, int sender_i
         uint8_t temp[166];
         char *command = (char *) &data[5];
         char *reply = (char *) &temp[5];
+#ifdef MESHCORE_LORA_OTA
+        const bool ota_was_pending = nrf52_lora_ota::isPending();
+#endif
         handleCommand(from, sender_timestamp, command, reply);
+#ifdef MESHCORE_LORA_OTA
+        const bool ota_reply = !ota_was_pending && nrf52_lora_ota::isPending();
+#endif
 
         int text_len = strlen(reply);
+#ifdef MESHCORE_LORA_OTA
+        if (ota_reply && text_len == 0) nrf52_lora_ota::waitForReply(nullptr);
+#endif
         if (text_len > 0) {
           uint32_t timestamp = getRTCClock()->getCurrentTimeUnique();
           if (timestamp == sender_timestamp) {
@@ -683,6 +741,9 @@ void SensorMesh::onPeerDataRecv(mesh::Packet* packet, uint8_t type, int sender_i
           temp[4] = (TXT_TYPE_CLI_DATA << 2);
 
           auto reply = createDatagram(PAYLOAD_TYPE_TXT_MSG, from->id, secret, temp, 5 + text_len);
+#ifdef MESHCORE_LORA_OTA
+          if (ota_reply) nrf52_lora_ota::waitForReply(reply);
+#endif
           if (reply) {
             if (from->out_path_len == OUT_PATH_UNKNOWN) {
               sendFloodReply(reply, CLI_REPLY_DELAY_MILLIS, packet->getPathHashSize());
@@ -763,11 +824,21 @@ bool SensorMesh::onPeerPathRecv(mesh::Packet* packet, int sender_idx, const uint
     dirty_contacts_expiry = futureMillis(LAZY_CONTACTS_WRITE_DELAY);
   }
 
+#ifdef RCLI
+  if (extra_type == PAYLOAD_TYPE_ACK && extra_len >= 4) {
+    uint32_t ack;
+    memcpy(&ack, extra, 4);
+    _rcli.ack(ack);
+  }
+#endif
   // NOTE: no reciprocal path send!!
   return false;
 }
 
 void SensorMesh::onAckRecv(mesh::Packet* packet, uint32_t ack_crc) {
+#ifdef RCLI
+  if (_rcli.ack(ack_crc)) { packet->markDoNotRetransmit(); return; }
+#endif
   if (num_alert_tasks > 0) {
     auto t = alert_tasks[0];   // check current alert task
     for (int i = 0; i < t->attempt; i++) {
@@ -785,11 +856,12 @@ SensorMesh::SensorMesh(mesh::MainBoard& board, mesh::Radio& radio, mesh::Millise
      : mesh::Mesh(radio, ms, rng, rtc, *new StaticPoolPacketManager(32), tables),
       region_map(key_store), temp_map(key_store),
       _cli(board, rtc, sensors, region_map, acl, &_prefs, this),
-      telemetry(MAX_PACKET_PAYLOAD - 4)
+      telemetry(MAX_PACKET_PAYLOAD - 8)  // accommodate the larger subscription reply header
 {
   next_local_advert = next_flood_advert = 0;
   dirty_contacts_expiry = 0;
   last_read_time = 0;
+  _sensor_read_interval_secs = SENSOR_READ_INTERVAL_SECS;
   num_alert_tasks = 0;
   set_radio_at = revert_radio_at = 0;
   recv_pkt_region = NULL;
@@ -1000,6 +1072,9 @@ bool  SensorMesh::getGPS(uint8_t channel, float& lat, float& lon, float& alt) {
 
 void SensorMesh::loop() {
   mesh::Mesh::loop();
+#ifdef RCLI
+  _rcli.loop(*this, millis());
+#endif
 
   if (next_flood_advert && millisHasNowPassed(next_flood_advert)) {
     mesh::Packet* pkt = createSelfAdvert();
@@ -1028,10 +1103,12 @@ void SensorMesh::loop() {
   }
 
   uint32_t curr = getRTCClock()->getCurrentTime();
-  if (curr >= last_read_time + SENSOR_READ_INTERVAL_SECS) {
+
+  if ((uint32_t)(curr - last_read_time) >= _sensor_read_interval_secs) {
     telemetry.reset();
     telemetry.addVoltage(TELEM_CHANNEL_SELF, (float)board.getBattMilliVolts() / 1000.0f);
     // query other sensors -- target specific
+    appendCustomTelemetry(0xFF, telemetry);
     sensors.querySensors(0xFF, telemetry);  // allow all telemetry permissions
   	// This MCU temperature will be overridden by external sensors (if any)
     float temperature = board.getMCUTemperature();

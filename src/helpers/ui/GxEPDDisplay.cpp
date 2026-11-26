@@ -38,6 +38,11 @@ bool GxEPDDisplay::begin() {
 #endif
   display.init(115200, true, 2, false);
   display.setRotation(DISPLAY_ROTATION);
+#if defined(THINKNODE_M1) && defined(MESHCORE_NRF_CLI_OTA)
+  // OTA explicitly clips/wraps into logical rows. GFX automatic wrapping uses
+  // physical pixels and can otherwise spill long names into the next row.
+  display.setTextWrap(false);
+#endif
   setTextSize(1);  // Default to size 1
 
   display.setFullWindow();
@@ -82,10 +87,14 @@ void GxEPDDisplay::turnOff() {
   expander.digitalWrite(EXP_PIN_BACKLIGHT, LOW);
 #endif
   _isOn = false;
+#ifndef THINKNODE_M1
   // do full refresh before powering off to clear screen
   // no full refresh needed at wakeup
   display.clearScreen(0xFF); // Clears microcontroller side RAM
   display.writeScreenBuffer(0xFF); // Forces 0xFF (White) into the display controller's history registers
+#endif
+  // M1 e-paper retains the visible image while the controller hibernates.
+  // Invalidate the frame CRC so wakeup redraws even unchanged content.
   resetPartialRefreshCounter();
   last_display_crc_value=0;
   display.hibernate();

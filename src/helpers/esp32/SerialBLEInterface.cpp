@@ -1,5 +1,6 @@
 #include "SerialBLEInterface.h"
 #include "esp_mac.h"
+#include <esp_gap_ble_api.h>
 
 // See the following for generating UUIDs:
 // https://www.uuidgenerator.net/
@@ -21,10 +22,23 @@ void SerialBLEInterface::begin(const char* prefix, char* name, uint32_t pin_code
           addr[5], addr[4], addr[3], addr[2], addr[1], addr[0]);
   }
   char dev_name[32+16];
-  sprintf(dev_name, "%s%s", prefix, name);
+#ifdef Vision_Master_E290
+  // Use the configured companion name on this board, without an extra prefix.
+  (void)prefix;
+  snprintf(dev_name, sizeof(dev_name), "%s", name);
+#else
+  snprintf(dev_name, sizeof(dev_name), "%s%s", prefix, name);
+#endif
 
   // Create the BLE Device
   BLEDevice::init(dev_name);
+#ifdef Vision_Master_E290
+  // init() can be a no-op if another component initialized BLE earlier.
+  const esp_err_t name_result = esp_ble_gap_set_device_name(dev_name);
+  if(name_result != ESP_OK) {
+    BLE_DEBUG_PRINTLN("Unable to set GAP name: %d", int(name_result));
+  }
+#endif
   BLEDevice::setSecurityCallbacks(this);
   BLEDevice::setMTU(MAX_FRAME_SIZE);
 
@@ -50,7 +64,29 @@ void SerialBLEInterface::begin(const char* prefix, char* name, uint32_t pin_code
   pRxCharacteristic->setAccessPermissions(ESP_GATT_PERM_WRITE_ENC_MITM);
   pRxCharacteristic->setCallbacks(this);
 
+#ifdef Vision_Master_E290
+  // Keep the UART UUID in ADV and the name in SCAN_RSP. Both have a 31-byte
+  // limit; putting a long name and the 128-bit UUID together does not fit.
+  BLEAdvertising* advertising = pServer->getAdvertising();
+  BLEAdvertisementData advertisement;
+  advertisement.setFlags(ESP_BLE_ADV_FLAG_GEN_DISC | ESP_BLE_ADV_FLAG_BREDR_NOT_SPT);
+  advertisement.setCompleteServices(BLEUUID(SERVICE_UUID));
+  advertising->setAdvertisementData(advertisement);
+
+  size_t name_len = strlen(dev_name);
+  size_t scan_len = name_len < 29 ? name_len : 29; // two-byte AD overhead
+  // Do not split a UTF-8 code point when shortening the name for advertising.
+  if(scan_len < name_len) {
+    while(scan_len && (static_cast<unsigned char>(dev_name[scan_len]) & 0xC0) == 0x80)--scan_len;
+  }
+  BLEAdvertisementData scan;
+  if(scan_len < name_len)scan.setShortName(std::string(dev_name, scan_len));
+  else scan.setName(std::string(dev_name, scan_len));
+  advertising->setScanResponseData(scan);
+  advertising->setScanResponse(true);
+#else
   pServer->getAdvertising()->addServiceUUID(SERVICE_UUID);
+#endif
 }
 
 // -------- BLESecurityCallbacks methods

@@ -1,3 +1,11 @@
+#include "E290BatteryProtection.h"
+#include "ConnectionMode.h"
+#ifdef MESHCORE_LORA_OTA_COMPANION
+#include "lora_ota/App.h"
+#ifdef ESP32
+#include <esp_partition.h>
+#endif
+#endif
 #include "MyMesh.h"
 
 #include <Arduino.h> // needed for PlatformIO
@@ -532,6 +540,9 @@ void MyMesh::onMessageRecv(const ContactInfo &from, mesh::Packet *pkt, uint32_t 
 
 void MyMesh::onCommandDataRecv(const ContactInfo &from, mesh::Packet *pkt, uint32_t sender_timestamp, const char *text) {
   markConnectionActive(from); // in case this is from a server, and we have a connection
+#ifdef MESHCORE_LORA_OTA_COMPANION
+  companion_ota::receivedReply(from.id.pub_key, from.name, text);
+#endif
   queueMessage(from, TXT_TYPE_CLI_DATA, pkt, sender_timestamp, NULL, 0, text);
 }
 
@@ -568,6 +579,9 @@ void MyMesh::onChannelMessageRecv(const mesh::GroupChannel &channel, mesh::Packe
   }
 
   uint8_t channel_idx = findChannelIdx(channel);
+#ifdef MESHCORE_LORA_OTA_COMPANION
+  companion_ota::receivedSessionChannel(channel_idx, text);
+#endif
   out_frame[i++] = channel_idx;
   uint8_t path_len = out_frame[i++] = pkt->isRouteFlood() ? pkt->path_len : 0xFF;
 
@@ -692,6 +706,9 @@ void MyMesh::onContactResponse(const ContactInfo &contact, const uint8_t *data, 
   memcpy(&tag, data, 4);
 
   if (pending_login && memcmp(&pending_login, contact.id.pub_key, 4) == 0) { // check for login response
+#ifdef RCLI
+    rcliAcceptLogin(contact, data, len);
+#endif
     // yes, is response to pending sendLogin()
     pending_login = 0;
 
@@ -1053,6 +1070,24 @@ void MyMesh::startInterface(BaseSerialInterface &serial) {
 }
 
 void MyMesh::handleCmdFrame(size_t len) {
+#ifdef MESHCORE_LORA_OTA_COMPANION
+  // Preserve the framed companion connection while the mesh radio is borrowed.
+  // No radio-changing, reboot, filesystem-reset or queued transmit commands here.
+  if ((companion_ota::active() || companion_ota::transitioning()) && len &&
+#ifdef MESHCORE_NRF_CLI_OTA
+      cmd_frame[0] != CMD_DEVICE_QUERY && cmd_frame[0] != CMD_GET_CHANNEL &&
+      cmd_frame[0] != CMD_GET_BATT_AND_STORAGE && cmd_frame[0] != CMD_GET_CONTACT_BY_KEY &&
+      cmd_frame[0] != CMD_GET_CUSTOM_VARS && cmd_frame[0] != CMD_GET_TUNING_PARAMS &&
+      cmd_frame[0] != CMD_GET_AUTOADD_CONFIG && cmd_frame[0] != CMD_GET_DEFAULT_FLOOD_SCOPE &&
+      cmd_frame[0] != CMD_GET_ALLOWED_REPEAT_FREQ &&
+#endif
+      cmd_frame[0] != CMD_RUN_CLI_COMMAND && cmd_frame[0] != CMD_APP_START &&
+      cmd_frame[0] != CMD_GET_DEVICE_TIME && cmd_frame[0] != CMD_GET_CONTACTS &&
+      cmd_frame[0] != CMD_SYNC_NEXT_MESSAGE) {
+    writeErrFrame(ERR_CODE_BAD_STATE); return;
+  }
+#endif
+
   if (cmd_frame[0] == CMD_DEVICE_QUERY && len >= 2) { // sent when app establishes connection
     app_target_ver = cmd_frame[1];                    // which version of protocol does app understand
 
@@ -1149,6 +1184,9 @@ void MyMesh::handleCmdFrame(size_t len) {
       if (txt_type == TXT_TYPE_CLI_DATA || txt_type == TXT_TYPE_CLI_COMMAND) {
         msg_timestamp = getRTCClock()->getCurrentTimeUnique(); // Use node's RTC instead of app timestamp to avoid tripping replay protection
         result = sendCommandData(*recipient, msg_timestamp, attempt, txt_type, text, est_timeout);
+#ifdef MESHCORE_LORA_OTA_COMPANION
+        if (result != MSG_SEND_FAILED) companion_ota::sentCommand(recipient->id.pub_key, text);
+#endif
         expected_ack = 0; // no Ack expected
       } else {
         result = sendMessage(*recipient, msg_timestamp, attempt, text, expected_ack, est_timeout);
@@ -2086,6 +2124,50 @@ bool MyMesh::handleCommand(const char* command, uint32_t sender_timestamp, char*
     command += 3;
   }
 
+#if defined(ESP32) && defined(Vision_Master_E290)
+  if (e290_battery::command(command, reply, 128)) return true;
+#endif
+
+#ifdef MESHCORE_LORA_OTA_COMPANION
+#ifdef ESP32
+  if (strcmp(command, "get storage") == 0) {
+    const esp_partition_t* part = esp_partition_find_first(
+        ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_SPIFFS, "spiffs");
+    const char* state = "missing";
+    const char* match = "unknown";
+    if (_store->getPrimaryFS()->exists("/prefs.json")) {
+      File file = _store->openRead("/prefs.json");
+      state = "unreadable";
+      if (file) {
+        NodePrefs saved;
+        bool parsed = saved.loadSerial(file);
+        file.close();
+        state = parsed ? "valid" : "invalid";
+        if (parsed) match = wifi_prefs::matches(saved, _prefs) ? "yes" : "no";
+      }
+    }
+    snprintf(reply, 128,
+        "flash=%luMB spiffs=0x%lx+0x%lx fs=%luKB prefs=%s match=%s",
+        (unsigned long)(ESP.getFlashChipSize() / (1024 * 1024)),
+        (unsigned long)(part ? part->address : 0),
+        (unsigned long)(part ? part->size : 0),
+        (unsigned long)_store->getStorageTotalKb(), state, match);
+    return true;
+  }
+#endif // ESP32: SPIFFS partition diagnostics
+#ifdef MESHCORE_DUAL_TRANSPORT
+  if (connection_mode::command(command, reply, 128)) return true;
+  if (connection_mode::pending()) {
+    strcpy(reply, "Restart pending; wait for reconnect");
+    return true;
+  }
+#endif
+  if (companion_ota::command(command, reply, 128)) return true;
+  if (companion_ota::active() || companion_ota::transitioning()) {
+    strcpy(reply, "OTA mode: use ota companion before other configuration commands");
+    return true;
+  }
+#endif
   if (_prefs.getRadioPrefs()->handleCommand(command, sender_timestamp, reply)) {  // is radio CLI command?
     if (_prefs.getRadioPrefs()->isDirty()) { savePrefs(); }
     return true;
@@ -2110,7 +2192,10 @@ bool MyMesh::handleCommand(const char* command, uint32_t sender_timestamp, char*
   if (memcmp(command, "set name ", 9) == 0) {
     if (AdvertDataParser::isValidName(&command[9])) {
       StrHelper::strncpy(_prefs.node_name, &command[9], sizeof(_prefs.node_name));
-      savePrefs();
+      if (!savePrefs()) {
+        strcpy(reply, "Error: settings not saved/verified in flash");
+        return true;
+      }
       strcpy(reply, "OK");
     } else {
       strcpy(reply, "Error, bad chars");
@@ -2132,13 +2217,19 @@ bool MyMesh::handleCommand(const char* command, uint32_t sender_timestamp, char*
 #ifdef ENABLE_WIFI_INTERFACE
   if (memcmp(command, "set wifi.ssid ", 14) == 0) {
     StrHelper::strncpy(_prefs.wifi_ssid, &command[14], sizeof(_prefs.wifi_ssid));
-    savePrefs();
+    if (!savePrefs()) {
+      strcpy(reply, "Error: settings not saved/verified in flash");
+      return true;
+    }
     sprintf(reply, "> wifi.ssid is now %s (set wifi.pwd too, then reboot)", _prefs.wifi_ssid);
     return true;
   }
   if (memcmp(command, "set wifi.pwd ", 13) == 0) {
     StrHelper::strncpy(_prefs.wifi_pwd, &command[13], sizeof(_prefs.wifi_pwd));
-    savePrefs();
+    if (!savePrefs()) {
+      strcpy(reply, "Error: settings not saved/verified in flash");
+      return true;
+    }
     strcpy(reply, "> wifi.pwd updated (reboot to apply)");
     return true;
   }
@@ -2149,7 +2240,10 @@ bool MyMesh::handleCommand(const char* command, uint32_t sender_timestamp, char*
   if (strcmp(command, "set wifi.clear") == 0) {
     _prefs.wifi_ssid[0] = 0;
     _prefs.wifi_pwd[0] = 0;
-    savePrefs();
+    if (!savePrefs()) {
+      strcpy(reply, "Error: settings not saved/verified in flash");
+      return true;
+    }
     strcpy(reply, "> wifi config cleared (reboot to apply)");
     return true;
   }
@@ -2159,7 +2253,10 @@ bool MyMesh::handleCommand(const char* command, uint32_t sender_timestamp, char*
   }
   if (memcmp(command, "set wifi.enabled ", 17) == 0) {
     _prefs.wifi_enabled = atoi(&command[17]) ? 1 : 0;
-    savePrefs();
+    if (!savePrefs()) {
+      strcpy(reply, "Error: settings not saved/verified in flash");
+      return true;
+    }
     sprintf(reply, "> wifi.enabled is now %d (reboot to apply)", _prefs.wifi_enabled);
     return true;
   }
@@ -2219,6 +2316,23 @@ void MyMesh::checkCLIRescueCmd() {
     cli_command[0] = 0;
     len = 0;
   }
+#ifdef MESHCORE_LORA_OTA_COMPANION
+  // A live text CLI must handle CR, LF and pasted lines independently. Never
+  // execute a truncated command when input exceeds the bounded buffer.
+  static bool discard_line=false;
+  for (unsigned count=0; count<32 && Serial.available(); ++count) {
+    char c=Serial.read();
+    if (c=='\r' || c=='\n') {
+      if (discard_line) { discard_line=false; cli_command[0]=0; Serial.println("Command too long"); return; }
+      if (!len) continue;
+      cli_command[len++]='\r'; cli_command[len]=0;
+      break;
+    }
+    if (discard_line) continue;
+    if (len < int(sizeof(cli_command))-2) { cli_command[len++]=c; cli_command[len]=0; }
+    else { discard_line=true; len=0; cli_command[0]=0; }
+  }
+#else
   while (Serial.available() && len < sizeof(cli_command)-1) {
     char c = Serial.read();
     if (c != '\n') {
@@ -2231,6 +2345,8 @@ void MyMesh::checkCLIRescueCmd() {
     cli_command[sizeof(cli_command)-2] = '\r';  // place end-of-line marker inside the buffer
     cli_command[sizeof(cli_command)-1] = 0;     // keep the buffer NUL-terminated
   }
+
+#endif
 
   if (len > 0 && cli_command[len - 1] == '\r') {  // received complete line
     cli_command[len - 1] = 0;  // replace newline with C string null terminator
@@ -2413,8 +2529,18 @@ void MyMesh::checkSerialInterface() {
 }
 
 void MyMesh::loop() {
+#ifdef MESHCORE_LORA_OTA_COMPANION
+  if (!companion_ota::active()) BaseChatMesh::loop();
+#else
   BaseChatMesh::loop();
+#endif
 
+#ifdef MESHCORE_LORA_OTA_COMPANION
+  // USB management and the framed wireless transport remain independently live,
+  // including after the normal early-boot "rescue" button action.
+  checkSerialInterface();
+  checkCLIRescueCmd();
+#else
   if (_cli_rescue) {
     checkCLIRescueCmd();
   } else {
@@ -2425,6 +2551,8 @@ void MyMesh::loop() {
     checkCLIRescueCmd();
 #endif
   }
+
+#endif
 
   // is there are pending dirty contacts write needed?
   if (dirty_contacts_expiry && millisHasNowPassed(dirty_contacts_expiry)) {

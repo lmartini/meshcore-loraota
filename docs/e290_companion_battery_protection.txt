@@ -1,0 +1,125 @@
+E290 companion battery protection - custom v3.6
+==============================================
+
+Baseline: MeshCore_1.18.0_custom_v3.6.zip supplied by the user.
+Scope: all Heltec E290 and Heltec E290 2W companion builds using
+examples/companion_radio. The existing RAK/XIAO protection is unchanged.
+This does not add protection to the legacy dedicated sensor-mode OTA sender,
+E290 repeater, room server or other board families.
+
+Defaults copied from the uploaded RAK RuntimeBatteryGuard:
+  Protection enabled
+  Warning:                 3500 mV (USB serial message)
+  Runtime shutdown:        below 3000 mV
+  Normal sampling:         every 300 seconds
+  Confirmation:            three low readings, at least 250 ms apart
+  Recovery:                at least 3800 mV for 600 seconds
+  Fixed startup gate:      battery must be above 3300 mV
+
+The fixed startup gate remains active with battery.protect off, matching the
+separate boot/runtime gates in the uploaded RAK implementation. Missing or
+invalid startup readings also block startup. Invalid runtime ADC samples
+(<1000 or >5000 mV) are ignored, as in the RAK guard.
+
+The existing board voltage conversion is preserved. Compare the displayed
+battery voltage with a multimeter before trusting a cutoff threshold.
+These defaults assume the board's single-cell lithium battery supply.
+
+Commands
+--------
+Use the existing companion CLI (USB text CLI, or a connected client that
+supports local companion commands). Commands are available in companion and
+OTA sender modes, including while transferring:
+
+  battery
+  battery status
+  battery.protect on
+  battery.protect off
+  battery.warn 3500
+  battery.shutdown 3000
+  battery.recover 3800
+  battery.check.interval 300
+  battery.recovery.delay 600
+  battery reset
+
+Limits match the RAK code: cutoff 2500..3500 mV; recovery 3300..4200 mV and
+at least cutoff+200 mV; warning cutoff..4200 mV; interval 60..3600 seconds;
+recovery delay 0..7200 seconds. Settings use two sequenced, checksummed,
+read-back-verified NVS records in namespace e290bat. They are independent of
+SPIFFS preferences and the USB FAT volume. Failed saves leave active settings
+unchanged. No NVS or filesystem settings are written at a low-voltage cutoff.
+
+Shutdown and recovery
+---------------------
+Battery sampling runs before mesh/OTA work. Confirmation uses a nonblocking
+state machine instead of two delay(250) calls, allowing normal ACK handling
+between readings. The five-minute interval is deliberately the RAK default;
+it does allow additional battery sag between checks.
+
+At confirmed cutoff the firmware cancels OTA, closes the image, withdraws
+USB mass storage, waits up to one second for an active flash operation, stops
+BLE/Wi-Fi, puts the radio in cold sleep, holds RXEN low, and turns off
+VEXT, ADC divider and TX LED. A sleeping radio stays asleep through recovery
+checks; an uninitialized/unresponsive radio is instead held in reset. GPIO states are retained through deep sleep.
+The e-paper retains its last frame; no costly screen refresh is attempted.
+
+Only a 30-second timer wakes the CPU. Before board, display, radio or filesystem
+startup, the firmware reads the battery and either sleeps again or checks the
+recovery hold. The hold is verified at 30-second intervals, not continuously
+by an analog comparator. A low sample restarts the hold. Runtime shutdown
+state is retained in RTC RAM; a software/reset-button reboot restarts its
+hold timer. Total power removal loses this latch, but the fixed >3300 mV
+startup gate still applies. After recovery, the companion boots normally;
+an interrupted OTA transfer is not restarted automatically. Saved sessions,
+files and companion settings are preserved.
+
+Unlike the RAK board, the E290 board code has no reliable USB/VBUS detector.
+There is no USB-power bypass: charging must raise the measured battery voltage
+through the gate/hold. No USB enumeration heuristic is used as a substitute.
+A USB-only board with an absent/invalid battery reading will be held asleep.
+USB flashing via the hardware bootloader is separate from this application.
+
+Radio initialization failure now sleeps for 30 minutes and retries instead
+of remaining in the companion's endless halt loop.
+
+Hardware and failure limits
+---------------------------
+The CPU sleep state does not disconnect the battery. In particular, the 2W
+radio's separately powered 5 V boost converter/PA supply has no configured
+power-enable GPIO and can still consume idle current. Unswitched sensors
+and regulator leakage also remain. Measure total sleep current on your board.
+Hardware battery protection is still required for ultimate over-discharge
+protection. Runtime checks depend on the application making progress; this
+patch does not add a crash watchdog or hardware undervoltage disconnect.
+
+Low-voltage shutdown can disconnect a host-mounted USB drive. In-flight writes
+are bounded/drained where possible, but host-cached data cannot be recovered
+by firmware; safely eject during ordinary use. Protection is not bypassed
+for an active file copy or OTA transfer.
+
+Apply and build
+---------------
+Extract E290_battery_v3.6.zip alongside the MeshCore source directory.
+From your MeshCore source root:
+
+  git apply --check ../E290_battery_v3.6/e290_companion_battery_v3.6.patch
+  git apply ../E290_battery_v3.6/e290_companion_battery_v3.6.patch
+  ~/.venvs/meshcore/bin/pio run -e Heltec_E290_2W
+
+For the original E290 use your existing companion environment, for example:
+  ~/.venvs/meshcore/bin/pio run -e Heltec_E290_companion_ble_wifi_ota
+
+Upload through your usual procedure. No storage formatting or partition
+changes are required. No existing PlatformIO settings are altered.
+
+Verification
+------------
+  sh tests/e290_battery/run.sh
+  sh tests/battery_guard/run.sh
+  sh tests/radio_startup/run.sh
+
+These native tests include SDK mocks; see validation.txt for build status.
+On hardware, verify ADC accuracy, cutoff under maximum TX load, uninterrupted
+OTA ACKs at normal voltage, retained GPIO levels/sleep current, recovery after
+a voltage dip and reset, saved settings after reboot, BLE and IP variants,
+and reconnection after charging. The patch has not been hardware-tested here.

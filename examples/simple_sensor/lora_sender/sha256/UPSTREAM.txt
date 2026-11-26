@@ -1,0 +1,3 @@
+https://github.com/B-Con/crypto-algorithms.git
+Commit: cfbde48414baacf51fc7c74f275190881f037d32
+Local change: cast input bytes to unsigned WORD before shifting in sha256_transform, avoiding signed-shift undefined behaviour. Validated against Python hashlib and HMAC with UBSan.

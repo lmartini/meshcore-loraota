@@ -1,6 +1,11 @@
+#include "E290BatteryProtection.h"
+#ifdef MESHCORE_LORA_OTA_COMPANION
+#include "lora_ota/App.h"
+#endif
 #include <Arduino.h>   // needed for PlatformIO
 #include <Mesh.h>
 #include "MyMesh.h"
+#include "ConnectionMode.h"
 
 // Believe it or not, this std C function is busted on some platforms!
 static uint32_t _atoi(const char* sp) {
@@ -134,6 +139,9 @@ void halt() {
 
 void setup() {
   Serial.begin(115200);
+#if defined(ESP32) && defined(Vision_Master_E290)
+  e290_battery::beforeBoardBegin();
+#endif
   board.begin();
 
 #ifdef HAS_EXTERNAL_WATCHDOG
@@ -153,7 +161,13 @@ void setup() {
   }
 #endif
 
-  if (!radio_init()) { halt(); }
+  if (!radio_init()) {
+#if defined(ESP32) && defined(Vision_Master_E290)
+    e290_battery::radioFailed();
+#else
+    halt();
+#endif
+  }
 
   fast_rng.begin(radio_driver.getRngSeed());
 
@@ -178,11 +192,21 @@ void setup() {
   store.begin();
   the_mesh.begin();
 #elif defined(ESP32)
+#ifdef MESHCORE_LORA_OTA_COMPANION
+  if (!SPIFFS.begin(true, "/spiffs", 5, "spiffs")) {
+    Serial.println("Error: companion SPIFFS mount failed; settings cannot persist. Use get storage.");
+  }
+#else
   SPIFFS.begin(true);
+#endif
   store.begin();
   the_mesh.begin();
 #else
   #error "need to define filesystem"
+#endif
+
+#ifdef MESHCORE_DUAL_TRANSPORT
+  connection_mode::begin(*the_mesh.getNodePrefs());
 #endif
 
 #ifdef BLE_PIN_CODE // 123456 by default
@@ -206,8 +230,16 @@ void setup() {
 
 // add bluetooth interface
 #if defined(BLE_PIN_CODE)
+#ifdef MESHCORE_DUAL_TRANSPORT
+  if (!connection_mode::isWifi()) {
+#endif
   bluetooth_interface.begin(BLE_NAME_PREFIX, the_mesh.getNodePrefs()->node_name, the_mesh.getBLEPin());
   interface_manager.addInterface(InterfaceType::Bluetooth, &bluetooth_interface);
+#ifdef MESHCORE_DUAL_TRANSPORT
+  } else {
+    the_mesh.setBLEPin(0); // no pairing PIN when BLE is not running
+  }
+#endif
 #endif
 
 // add wifi interface
@@ -219,6 +251,10 @@ void setup() {
   }
   // only start wifi if enabled and ssid is not empty
   wifi_enabled = the_mesh.getNodePrefs()->wifi_enabled;
+#ifdef MESHCORE_DUAL_TRANSPORT
+  wifi_enabled = connection_mode::isWifi();
+#endif
+  wifi_enabled = wifi_enabled && wifi_ssid[0];
   if (wifi_enabled && wifi_ssid[0]) {
 #if defined(ESP32)
     board.setInhibitSleep(true);   // prevent sleep when WiFi is active
@@ -286,15 +322,79 @@ void setup() {
   the_mesh.setListener(&ui_task);
 #endif
 
+#ifdef MESHCORE_LORA_OTA_COMPANION
+  companion_ota::begin(the_mesh.getNodePrefs(), [](){ ui_task.gotoHomeScreen(); });
+#endif
   board.onBootComplete();
 }
 
+#ifdef MESHCORE_LORA_OTA_COMPANION
+// Remove network interfaces from dispatch as well as disconnecting them.
+// This prevents interface_manager.enable() from re-enabling them during OTA.
+static void updateOtaCompanionInterfaces() {
+#ifndef MESHCORE_NRF_CLI_OTA // Keep BLE available for local CLI control.
+  static bool suspended = false;
+#ifdef BLE_PIN_CODE
+  static bool ble_registered = false, ble_enabled = false;
+#endif
+#ifdef ENABLE_WIFI_INTERFACE
+  static bool ip_registered = false, ip_enabled = false;
+#endif
+  const bool ota = companion_ota::active();
+  if(ota == suspended)return;
+  suspended = ota;
+  if(ota) {
+#ifdef BLE_PIN_CODE
+    ble_enabled = bluetooth_interface.isEnabled();
+    ble_registered = interface_manager.removeInterface(&bluetooth_interface);
+    if(ble_registered)bluetooth_interface.disable();
+#endif
+#ifdef ENABLE_WIFI_INTERFACE
+    ip_enabled = wifi_interface.isEnabled();
+    ip_registered = interface_manager.removeInterface(&wifi_interface);
+    if(ip_registered)wifi_interface.stopListening();
+#endif
+  } else {
+#ifdef BLE_PIN_CODE
+    if(ble_registered) {
+      interface_manager.addInterface(InterfaceType::Bluetooth, &bluetooth_interface);
+      if(ble_enabled)bluetooth_interface.enable();
+    }
+#endif
+#ifdef ENABLE_WIFI_INTERFACE
+    if(ip_registered) {
+      wifi_interface.begin(TCP_PORT);
+      interface_manager.addInterface(InterfaceType::WiFi, &wifi_interface);
+      if(ip_enabled)wifi_interface.enable();
+    }
+#endif
+  }
+#endif
+}
+#endif
+
 void loop() {
+#if defined(ESP32) && defined(Vision_Master_E290)
+  e290_battery::poll(); // also runs while the companion is an OTA sender
+#endif
+#ifdef MESHCORE_DUAL_TRANSPORT
+#ifdef MESHCORE_LORA_OTA_COMPANION
+  if (!companion_ota::active()) connection_mode::loop();
+#else
+  connection_mode::loop();
+#endif
+#endif
   the_mesh.loop();
   interface_manager.loop();
+#ifdef MESHCORE_LORA_OTA_COMPANION
+  companion_ota::loop(the_mesh.radioQuiescent());
+  updateOtaCompanionInterfaces();
+  if (!companion_ota::active()) { sensors.loop(); ui_task.loop(); }
+#else
   sensors.loop();
 #ifdef DISPLAY_CLASS
   ui_task.loop();
+#endif
 #endif
   rtc_clock.tick();
   board.loop();
@@ -304,6 +404,9 @@ void loop() {
 
   if (!the_mesh.hasPendingWork()) {
 #if defined(NRF52_PLATFORM)
+#ifdef MESHCORE_NRF_CLI_OTA
+    if (!companion_ota::active() && !companion_ota::transitioning())
+#endif
     board.sleep(0); // nrf ignores seconds param, sleeps whenever possible
 #endif
   }

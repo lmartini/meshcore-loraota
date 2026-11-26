@@ -2,10 +2,29 @@
 #include <Mesh.h>
 
 #include "MyMesh.h"
+#include <helpers/RadioStartup.h>
+#if defined(RUNTIME_BATTERY_PROTECTION) && defined(NRF52_POWER_MANAGEMENT) && !defined(ETHERNET_ENABLED)
+  #include <helpers/RuntimeBatteryGuard.h>
+  RuntimeBatteryGuard battery_guard(board);
+  static void prepareBatteryMonitor() {
+#if defined(RAK_4631) || defined(RAK_3401)
+    // INA can share the switched sensor rail. Do not release radio reset.
+    digitalWrite(WB_IO2, HIGH);
+    pinMode(WB_IO2, OUTPUT);
+#endif
+    Wire.begin();
+  }
+  static void qualifyExternalBattery() {
+    battery_guard.beforeRadio(radio_startup::feedStartupWatchdogs);
+  }
+#endif
 
 #ifdef DISPLAY_CLASS
   #include "UITask.h"
   static UITask ui_task(board, display);
+#ifdef XIAO_S3_EXPANSION_OLED
+  static bool display_ready = false;
+#endif
 #endif
 
 #ifdef ETHERNET_ENABLED
@@ -17,10 +36,6 @@ StdRNG fast_rng;
 SimpleMeshTables tables;
 
 MyMesh the_mesh(board, radio_driver, *new ArduinoMillis(), fast_rng, rtc_clock, tables);
-
-void halt() {
-  while (1) ;
-}
 
 static char command[160];
 #ifdef ETHERNET_ENABLED
@@ -39,7 +54,21 @@ void setup() {
   Serial.begin(115200);
   delay(1000);
 
-  board.begin();
+  radio_startup::beginBoard();
+#ifdef MESHCORE_ESP32_LORA_OTA
+  esp32_lora_ota::bootRecovery();
+#endif
+#if defined(RUNTIME_BATTERY_PROTECTION) && defined(NRF52_POWER_MANAGEMENT) && !defined(ETHERNET_ENABLED)
+  // Restore battery settings before radio startup. InternalFS.begin() is
+  // idempotent; the normal IdentityStore setup below remains unchanged.
+  if (InternalFS.begin()) {
+    battery_guard.begin(&InternalFS);
+  } else {
+    Serial.println("Battery: unable to mount settings, using compiled defaults");
+  }
+  battery_guard.setMonitorPower(prepareBatteryMonitor);
+  if (!battery_guard.externalSource()) battery_guard.waitForRecovery(radio_startup::feedStartupWatchdogs);
+#endif
 
 #ifdef HAS_EXTERNAL_WATCHDOG
   external_watchdog.begin();
@@ -51,8 +80,17 @@ void setup() {
   delay(5000);
 #endif
 
+#if defined(RUNTIME_BATTERY_PROTECTION) && defined(NRF52_POWER_MANAGEMENT) && !defined(ETHERNET_ENABLED)
+  radio_startup::beginRadio(qualifyExternalBattery, battery_guard.externalSource());
+#else
+  radio_startup::beginRadio();
+#endif
+
 #ifdef DISPLAY_CLASS
   if (display.begin()) {
+#ifdef XIAO_S3_EXPANSION_OLED
+    display_ready = true;
+#endif
     display.startFrame();
     display.setCursor(0, 0);
     display.print("Please wait...");
@@ -60,10 +98,6 @@ void setup() {
   }
 #endif
 
-  if (!radio_init()) {
-    MESH_DEBUG_PRINTLN("Radio init failed!");
-    halt();
-  }
 
   fast_rng.begin(radio_driver.getRngSeed());
 
@@ -104,9 +138,24 @@ void setup() {
 
   sensors.begin();
 
+#if defined(RAK_4631) && !defined(RAK_3401)
+// Enable WisBlock switched 3.3V supply
+  pinMode(WB_IO2, OUTPUT);
+  digitalWrite(WB_IO2, HIGH);
+
+// Initialize RAK13001 relay to LOW
+  digitalWrite(WB_IO4, LOW);
+  pinMode(WB_IO4, OUTPUT);
+// Optocoupler input
+  pinMode(WB_SW1, INPUT_PULLUP);
+#endif
+  
   the_mesh.begin(fs);
 
 #ifdef DISPLAY_CLASS
+#ifdef XIAO_S3_EXPANSION_OLED
+  if (display_ready)
+#endif
   ui_task.begin(the_mesh.getNodePrefs(), FIRMWARE_BUILD_DATE, FIRMWARE_VERSION);
 #endif
 
@@ -166,6 +215,9 @@ void loop() {
   }
 
   board.loop();   // let the board feed its watchdog, run periodic housekeeping
+#if defined(RUNTIME_BATTERY_PROTECTION) && defined(NRF52_POWER_MANAGEMENT) && !defined(ETHERNET_ENABLED)
+  battery_guard.poll();  // performs a low-voltage SYSTEMOFF only after 3 confirmed ADC reads
+#endif
 
 #ifdef ETHERNET_ENABLED
   ethernet_loop_maintain();
@@ -198,6 +250,9 @@ void loop() {
   the_mesh.loop();
   sensors.loop();
 #ifdef DISPLAY_CLASS
+#ifdef XIAO_S3_EXPANSION_OLED
+  if (display_ready)
+#endif
   ui_task.loop();
 #endif
   rtc_clock.tick();

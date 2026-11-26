@@ -48,6 +48,9 @@ public:
   char default_scope_name[31];
   uint8_t default_scope_key[16];
   int8_t tz_offset = 0;
+#ifdef MESHCORE_DUAL_TRANSPORT
+  uint8_t connection_mode = 0; // 0 = BLE (default), 1 = Wi-Fi; applied at boot
+#endif
 #ifdef ENABLE_WIFI_INTERFACE
   #ifndef WIFI_SSID
     #define WIFI_SSID ""
@@ -166,6 +169,9 @@ private:
       def("tel_loc", _parent->telemetry_mode_loc);
       def("tel_env", _parent->telemetry_mode_env);
       def("tz_offset", _parent->tz_offset);
+#ifdef MESHCORE_DUAL_TRANSPORT
+      def("connection", _parent->connection_mode);
+#endif
     }
   public:
     CompanionPrefs(NodePrefs* parent) : _parent(parent) { }

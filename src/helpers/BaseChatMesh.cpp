@@ -257,8 +257,31 @@ void BaseChatMesh::onPeerDataRecv(mesh::Packet* packet, uint8_t type, int sender
       }
     } else if (flags == TXT_TYPE_CLI_DATA) {
       char *text = (char *)&data[5];
+#ifdef RCLI
+      uint32_t nonce;
+      if (rcli::trailer(data, len, 5, nonce)) {
+        if (!_rcliSessions.supports(from.id.pub_key, nonce)) return;
+        size_t text_len = strlen(text);
+        if (text_len > rcli::MAX_RELIABLE_TEXT) return;
+        uint32_t ack, digest;
+        mesh::Utils::sha256((uint8_t*)&ack, 4, data, 6 + text_len + rcli::EXT_SIZE,
+                            self_id.pub_key, PUB_KEY_SIZE);
+        mesh::Utils::sha256((uint8_t*)&digest, 4, (const uint8_t*)text, text_len,
+                            from.id.pub_key, PUB_KEY_SIZE);
+        bool duplicate = _rcliReceived.duplicate(from.id.pub_key, nonce, sender_timestamp, digest, millis());
+        if (!duplicate) onCommandDataRecv(from, packet, sender_timestamp, text);
+        if (packet->isRouteFlood()) {
+          auto path = createPathReturn(from.id, secret, packet->path, packet->path_len,
+                                        PAYLOAD_TYPE_ACK, (uint8_t*)&ack, 4);
+          if (path) sendFloodScoped(from, path, TXT_ACK_DELAY);
+        } else {
+          sendAckTo(from, (uint8_t*)&ack);
+        }
+        return;
+      }
+#endif
       onCommandDataRecv(from, packet, sender_timestamp, text);  // let UI know
-      // NOTE: no ack expected for CLI_DATA replies
+      // Legacy CLI_DATA replies do not request acknowledgments.
     } else if (flags == TXT_TYPE_CLI_COMMAND) {
       uint8_t temp[166];
       char *command = (char *)&data[5];
@@ -493,12 +516,26 @@ int  BaseChatMesh::sendCommandData(const ContactInfo& recipient, uint32_t timest
   int text_len = strlen(text);
   if (text_len > MAX_TEXT_LEN) return MSG_SEND_FAILED;
 
+#ifdef RCLI
+  uint8_t temp[MAX_PACKET_PAYLOAD];
+#else
   uint8_t temp[5+MAX_TEXT_LEN+1];
+#endif
   memcpy(temp, &timestamp, 4);   // mostly an extra blob to help make packet_hash unique
   temp[4] = (attempt & 3) | (txt_type << 2);
   memcpy(&temp[5], text, text_len + 1);
 
-  auto pkt = createDatagram(PAYLOAD_TYPE_TXT_MSG, recipient.id, recipient.getSharedSecret(self_id), temp, 5 + text_len);
+  size_t payload_len = 5 + text_len;
+#ifdef RCLI
+  auto session = _rcliSessions.find(recipient.id.pub_key);
+  bool reliable = session && session->ready && text_len <= int(rcli::MAX_RELIABLE_TEXT) &&
+                  (txt_type == TXT_TYPE_CLI_DATA || txt_type == TXT_TYPE_CLI_COMMAND);
+  if (reliable) {
+    rcli::extension(temp + payload_len + 1, session->nonce);
+    payload_len += 1 + rcli::EXT_SIZE;
+  }
+#endif
+  auto pkt = createDatagram(PAYLOAD_TYPE_TXT_MSG, recipient.id, recipient.getSharedSecret(self_id), temp, payload_len);
   if (pkt == NULL) return MSG_SEND_FAILED;
 
   uint32_t t = _radio->getEstAirtimeFor(pkt->getRawLength());
@@ -512,6 +549,12 @@ int  BaseChatMesh::sendCommandData(const ContactInfo& recipient, uint32_t timest
     txt_send_timeout = futureMillis(est_timeout = calcDirectTimeoutMillisFor(t, recipient.out_path_len));
     rc = MSG_SEND_SENT_DIRECT;
   }
+#ifdef RCLI
+  if (reliable) {
+    est_timeout = rcli::totalTimeout(recipient.out_path_len);
+    txt_send_timeout = futureMillis(est_timeout);
+  }
+#endif
   return rc;
 }
 
@@ -604,7 +647,11 @@ int BaseChatMesh::sendLogin(const ContactInfo& recipient, const char* password, 
   mesh::Packet* pkt;
   {
     int tlen;
+#ifdef RCLI
+    uint8_t temp[40];
+#else
     uint8_t temp[24];
+#endif
     uint32_t now = getRTCClock()->getCurrentTimeUnique();
     memcpy(temp, &now, 4);   // mostly an extra blob to help make packet_hash unique
     if (recipient.type == ADV_TYPE_ROOM) {
@@ -618,6 +665,14 @@ int BaseChatMesh::sendLogin(const ContactInfo& recipient, const char* password, 
       tlen = 4 + len;
     }
 
+#ifdef RCLI
+    uint32_t nonce;
+    getRNG()->random((uint8_t*)&nonce, 4);
+    _rcliSessions.set(recipient.id.pub_key, nonce, false);
+    temp[tlen++] = 0;
+    rcli::extension(temp + tlen, nonce);
+    tlen += rcli::EXT_SIZE;
+#endif
     pkt = createAnonDatagram(PAYLOAD_TYPE_ANON_REQ, self_id, recipient.id, recipient.getSharedSecret(self_id), temp, tlen);
   }
   if (pkt) {

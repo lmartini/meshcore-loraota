@@ -45,6 +45,7 @@ public:
   }
 
   void begin(int port);
+  void stopListening(); // disconnect clients, close listener, discard queued frames
 
   // BaseSerialInterface methods
   void enable() override;

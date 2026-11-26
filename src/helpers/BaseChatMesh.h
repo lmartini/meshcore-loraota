@@ -57,7 +57,14 @@ struct ConnectionInfo {
 /**
  *  \brief  abstract Mesh class for common 'chat' client
  */
+#ifdef RCLI
+#include "ReliableCLI.h"
+#endif
 class BaseChatMesh : public mesh::Mesh {
+#ifdef RCLI
+  rcli::Sessions _rcliSessions;
+  rcli::Received _rcliReceived;
+#endif
 
   friend class ContactsIterator;
 
@@ -78,6 +85,16 @@ class BaseChatMesh : public mesh::Mesh {
   void sendAckTo(const ContactInfo& dest, const uint8_t* ack_hash, uint8_t ack_len=4);
 
 protected:
+#ifdef RCLI
+  void rcliAcceptLogin(const ContactInfo& contact, const uint8_t* data, size_t len) {
+    bool ready = _rcliSessions.confirm(contact.id.pub_key, data, len);
+#ifdef DEBUG
+    Serial.println(ready ? "RCLI login confirmed" : "RCLI legacy login");
+#else
+    (void)ready;
+#endif
+  }
+#endif
   BaseChatMesh(mesh::Radio& radio, mesh::MillisecondClock& ms, mesh::RNG& rng, mesh::RTCClock& rtc, mesh::PacketManager& mgr, mesh::MeshTables& tables)
       : mesh::Mesh(radio, ms, rng, rtc, mgr, tables)
   {

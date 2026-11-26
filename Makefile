@@ -1,0 +1,78 @@
+# Place beside platformio.ini and run from the MeshCore project root.
+# make         : build all environments (PlatformIO handles incremental builds)
+# make install : build and copy release files to ../../firmware
+# make install-RAK_4631_repeater : build/install just that device
+# make clean   : clean these PlatformIO builds; retain installed releases
+# Override settings, e.g.: make install INSTALL_DIR=/path/to/firmware
+
+SHELL := /bin/sh
+.DEFAULT_GOAL := all
+
+PIO ?= $(HOME)/.venvs/meshcore/bin/pio
+INSTALL_DIR ?= ../../firmware
+COMPANION_VERSION ?= v3.6
+REPEATER_VERSION ?= v1.18.0-LoraOTA-RLY-v2.7
+
+# PlatformIO environments share dependencies. Serialize builds even with -j.
+# PlatformIO can still compile files in parallel within each build.
+.NOTPARALLEL:
+
+.PHONY: all build install clean help
+all: build
+
+# Arguments: environment, artifact extension, installed filename stem,
+#            optional "bin" to also extract firmware.bin from the DFU ZIP.
+# Copy rather than move: preserve PlatformIO artifacts and incremental state.
+# Stage each output so failed copying/extraction preserves its previous version.
+define FIRMWARE_TARGET
+.PHONY: $(1) install-$(1) clean-$(1)
+build: $(1)
+install: install-$(1)
+clean: clean-$(1)
+
+$(1):
+	"$$(PIO)" run -e "$(1)"
+
+install-$(1): $(1)
+	@mkdir -p "$$(INSTALL_DIR)"
+	@set -eu; \
+	trap 'rm -f "$$(INSTALL_DIR)/$(3).$(2).tmp"' EXIT HUP INT TERM; \
+	install -m 0644 ".pio/build/$(1)/firmware.$(2)" "$$(INSTALL_DIR)/$(3).$(2).tmp"; \
+	mv -f "$$(INSTALL_DIR)/$(3).$(2).tmp" "$$(INSTALL_DIR)/$(3).$(2)"
+$(if $(filter bin,$(4)),	@set -eu; \
+	trap 'rm -f "$$(INSTALL_DIR)/$(3).bin.tmp"' EXIT HUP INT TERM; \
+	unzip -p ".pio/build/$(1)/firmware.zip" firmware.bin > "$$(INSTALL_DIR)/$(3).bin.tmp"; \
+	test -s "$$(INSTALL_DIR)/$(3).bin.tmp"; \
+	chmod 0644 "$$(INSTALL_DIR)/$(3).bin.tmp"; \
+	mv -f "$$(INSTALL_DIR)/$(3).bin.tmp" "$$(INSTALL_DIR)/$(3).bin")
+	@printf '%s\n' "Installed $(3).$(2)$(if $(filter bin,$(4)), and $(3).bin) -> $$(INSTALL_DIR)"
+
+clean-$(1):
+	"$$(PIO)" run -e "$(1)" -t clean
+endef
+
+# Preserve the filenames and ZIP-to-BIN extraction choices in makeall.sh.
+$(eval $(call FIRMWARE_TARGET,Heltec_E290_companion_ble_wifi_ota,bin,Heltec_E290_companion_ble_wifi_ota_$(COMPANION_VERSION)))
+$(eval $(call FIRMWARE_TARGET,heltec_v4_companion_radio_wifi,bin,heltec_v4_companion_radio_wifi_$(COMPANION_VERSION)))
+$(eval $(call FIRMWARE_TARGET,Xiao_S3_WIO_repeater,bin,Xiao_S3_WIO_repeater_$(COMPANION_VERSION)))
+$(eval $(call FIRMWARE_TARGET,Xiao_S3_WIO_sensor,bin,Xiao_S3_WIO_sensor_$(COMPANION_VERSION)))
+$(eval $(call FIRMWARE_TARGET,Heltec_E290_2W_companion_ble_wifi_ota,bin,Heltec_E290_2W_companion_ble_wifi_ota_$(COMPANION_VERSION)))
+$(eval $(call FIRMWARE_TARGET,WioTrackerL1Pro_companion_ble_ota,zip,WioTrackerL1Pro_companion_ble_ota_$(COMPANION_VERSION)))
+$(eval $(call FIRMWARE_TARGET,RAK_4631_repeater,zip,RAK_4631_repeater-$(REPEATER_VERSION),bin))
+$(eval $(call FIRMWARE_TARGET,RAK_3401_repeater,zip,RAK_3401_repeater-$(REPEATER_VERSION),bin))
+$(eval $(call FIRMWARE_TARGET,Xiao_nrf52_repeater,zip,Xiao_nrf52_repeater-$(REPEATER_VERSION),bin))
+$(eval $(call FIRMWARE_TARGET,RAK_4631_sensor,zip,RAK_4631_sensor-$(REPEATER_VERSION),bin))
+$(eval $(call FIRMWARE_TARGET,LilyGo_T-Echo_Card_companion_ble_ota,zip,LilyGo_T-Echo_Card_companion_ble_ota_$(COMPANION_VERSION)))
+$(eval $(call FIRMWARE_TARGET,ThinkNode_M1_companion_ble_ota,zip,ThinkNode_M1_companion_ble_ota_$(COMPANION_VERSION)))
+$(eval $(call FIRMWARE_TARGET,SenseCap_Solar_repeater_loraota,zip,SenseCap_Solar_repeater_loraota_$(COMPANION_VERSION)))
+
+help:
+	@printf '%s\n' \
+	  'make                  Build all ten environments' \
+	  'make install          Build and install all release files' \
+	  'make <environment>    Build one environment' \
+	  'make install-<environment>  Build and install one environment' \
+	  'make clean            Clean builds, retaining installed releases' \
+	  'make clean-<environment>    Clean one environment' \
+	  'Settings: PIO, INSTALL_DIR, COMPANION_VERSION, REPEATER_VERSION' \
+	  'Default install directory: ../../firmware'

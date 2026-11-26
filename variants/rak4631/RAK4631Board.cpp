@@ -28,6 +28,18 @@ const PowerMgtConfig power_config = {
 void RAK4631Board::initiateShutdown(uint8_t reason) {
   // Disable LoRa module power before shutdown
   digitalWrite(SX126X_POWER_EN, LOW);
+  if (reason == SHUTDOWN_REASON_LOW_VOLTAGE) {
+    Wire.end();
+    digitalWrite(P_LORA_RESET, LOW);
+    pinMode(P_LORA_RESET, OUTPUT);
+    // Release RAK13001 relay and switched 3.3V sensor rail.
+    digitalWrite(WB_IO4, LOW);
+    pinMode(WB_IO4, OUTPUT);
+#if !defined(ETHERNET_ENABLED)
+    digitalWrite(WB_IO2, LOW);
+    pinMode(WB_IO2, OUTPUT);
+#endif
+  }
 
   if (reason == SHUTDOWN_REASON_LOW_VOLTAGE ||
       reason == SHUTDOWN_REASON_BOOT_PROTECT) {
@@ -39,6 +51,29 @@ void RAK4631Board::initiateShutdown(uint8_t reason) {
 #endif // NRF52_POWER_MANAGEMENT
 
 void RAK4631Board::begin() {
+  beginImpl(false);
+}
+
+void RAK4631Board::beginForRadioStartup() {
+  beginImpl(true);
+}
+
+void RAK4631Board::setRadioStartupPower(bool enabled) {
+  if (!enabled) Wire.end();  // no active I2C peripheral during backoff
+  digitalWrite(SX126X_POWER_EN, enabled ? HIGH : LOW);
+#if !defined(ETHERNET_ENABLED)
+  // Keep the sensor rail / RAK3401 PA boost off during startup backoff.
+  // Ethernet POE needs this rail continuously, including during backoff.
+  digitalWrite(WB_IO2, enabled ? HIGH : LOW);
+#endif
+  if (enabled) {
+    digitalWrite(P_LORA_RESET, HIGH);
+    delay(10);
+    Wire.begin();
+  }
+}
+
+void RAK4631Board::beginImpl(bool defer_radio) {
   NRF52BoardDCDC::begin();
   pinMode(PIN_VBAT_READ, INPUT);
 #ifdef PIN_USER_BTN
@@ -55,6 +90,24 @@ void RAK4631Board::begin() {
 #endif
 
   Wire.begin();
+
+  if (defer_radio) {
+    // No SPI or SX1262 initialization here. Keep reset asserted until VBAT
+    // passes the server startup gate, including on USB/external power.
+    digitalWrite(P_LORA_RESET, LOW);
+    pinMode(P_LORA_RESET, OUTPUT);
+    digitalWrite(SX126X_POWER_EN, LOW);
+    pinMode(SX126X_POWER_EN, OUTPUT);
+#if !defined(ETHERNET_ENABLED)
+    digitalWrite(WB_IO2, LOW);
+    pinMode(WB_IO2, OUTPUT);
+#endif
+#ifdef NRF52_POWER_MANAGEMENT
+    pwrmgtInit();
+    boot_voltage_mv = getBattMilliVolts();
+#endif
+    return;
+  }
 
   pinMode(SX126X_POWER_EN, OUTPUT);
 #ifdef NRF52_POWER_MANAGEMENT

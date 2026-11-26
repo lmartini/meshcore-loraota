@@ -49,6 +49,13 @@ protected:
 public:
   NRF52Board(char *otaname) : ota_name(otaname) {}
   virtual void begin();
+#ifdef MESHCORE_LORA_OTA
+  bool handleCommand(const char* command, uint32_t sender_timestamp, char* reply) override;
+  void onBootComplete() override;
+  void loop() override;
+  void onBeforeTransmit() override;
+  void onAfterTransmit() override;
+#endif
   virtual uint8_t getStartupReason() const override { return startup_reason; }
   virtual float getMCUTemperature() override;
   virtual void reboot() override { NVIC_SystemReset(); }
@@ -65,6 +72,8 @@ public:
   uint16_t getBootVoltage() override { return boot_voltage_mv; }
   virtual uint32_t getResetReason() const override { return reset_reason; }
   uint8_t getShutdownReason() const override { return shutdown_reason; }
+  // Runtime battery protection calls the variant's existing voltage-wake shutdown.
+  void shutdownForLowBattery() { initiateShutdown(SHUTDOWN_REASON_LOW_VOLTAGE); }
   const char* getResetReasonString(uint32_t reason) override;
   const char* getShutdownReasonString(uint8_t reason) override;
   bool isPwrMgtInitialised() const override { return pwrmgt_initialised; }

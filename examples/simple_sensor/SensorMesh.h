@@ -2,6 +2,9 @@
 
 #include <Arduino.h>   // needed for PlatformIO
 #include <Mesh.h>
+#ifdef RCLI
+#include <helpers/ReliableCLIServer.h>
+#endif
 
 #include "TimeSeriesData.h"
 
@@ -34,23 +37,36 @@
 #define PERM_RECV_ALERTS_HI    (1 << 7)   // high priority alerts
 
 #ifndef FIRMWARE_BUILD_DATE
-  #define FIRMWARE_BUILD_DATE   "15 Oct 2026"
+#define FIRMWARE_BUILD_DATE   __DATE__
 #endif
 
 #ifndef FIRMWARE_VERSION
-  #define FIRMWARE_VERSION   "v1.18.0"
+  #define FIRMWARE_VERSION   "v1.18.0-RAK4631-LoraOTA-RLY-v2.7"
 #endif
 
 #define FIRMWARE_ROLE "sensor"
 
 #define MAX_SEARCH_RESULTS     24
-#define MAX_CONCURRENT_ALERTS   4
+#define MAX_CONCURRENT_ALERTS   12
 
 class SensorMesh : public mesh::Mesh, public CommonCLICallbacks {
+#ifdef RCLI
+  friend class rcli::Server<SensorMesh>;
+  rcli::Server<SensorMesh> _rcli;
+  void executeReliableCLI(ClientInfo* client, uint32_t timestamp, char* command, char* reply) {
+    handleCommand(client, timestamp, command, reply);
+  }
+#endif
+
 public:
   SensorMesh(mesh::MainBoard& board, mesh::Radio& radio, mesh::MillisecondClock& ms, mesh::RNG& rng, mesh::RTCClock& rtc, mesh::MeshTables& tables);
   void begin(FILESYSTEM* fs);
   void loop();
+  // Sampling interval is mutable; default comes from SENSOR_READ_INTERVAL_SECS.
+  uint32_t getSensorReadIntervalSecs() const { return _sensor_read_interval_secs; }
+  void setSensorReadIntervalSecs(uint32_t seconds) {
+    if (seconds >= 5 && seconds <= 3600) _sensor_read_interval_secs = seconds;
+  }
   void handleCommand(ClientInfo* from, uint32_t sender_timestamp, char* command, char* reply);
 
   // CommonCLI callbacks
@@ -88,6 +104,10 @@ public:
   void sendFloodReply(mesh::Packet* packet, unsigned long delay_millis, uint8_t path_hash_size);
 
 protected:
+#ifdef MESHCORE_LORA_OTA
+  void logTx(mesh::Packet* pkt, int len) override;
+  void logTxFail(mesh::Packet* pkt, int len) override;
+#endif
   // current telemetry data queries
   float getVoltage(uint8_t channel) { return getTelemValue(channel, LPP_VOLTAGE); }
   float getCurrent(uint8_t channel) { return getTelemValue(channel, LPP_CURRENT); }
@@ -115,6 +135,7 @@ protected:
   };
   void alertIf(bool condition, Trigger& t, AlertPriority pri, const char* text);
 
+  virtual void appendCustomTelemetry(uint8_t permissions, CayenneLPP& data) {}
   virtual void onSensorDataRead() = 0;   // for app to implement
   virtual int querySeriesData(uint32_t start_secs_ago, uint32_t end_secs_ago, MinMaxAvg dest[], int max_num) = 0;  // for app to implement
   virtual bool handleCustomCommand(uint32_t sender_timestamp, char* command, char* reply) { return false; }
@@ -154,6 +175,7 @@ private:
   RegionEntry* load_stack[8];
   TransportKey default_scope;
   uint32_t last_read_time;
+  uint32_t _sensor_read_interval_secs;
   int matching_peer_indexes[MAX_SEARCH_RESULTS];
   int num_alert_tasks;
   Trigger* alert_tasks[MAX_CONCURRENT_ALERTS];

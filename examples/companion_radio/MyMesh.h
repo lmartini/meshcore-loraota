@@ -1,10 +1,22 @@
 #pragma once
 
+#ifdef MESHCORE_LORA_OTA_COMPANION
+#include "WifiPrefsPersistence.h"
+#endif
+
 #include <Arduino.h>
 #include <Mesh.h>
 
 /*------------ Frame Protocol --------------*/
 #define FIRMWARE_VER_CODE 14
+
+#ifndef FIRMWARE_BUILD_DATE
+#define FIRMWARE_BUILD_DATE   __DATE__
+#endif
+
+#ifndef FIRMWARE_VERSION
+#define FIRMWARE_VERSION   "v1.18.0-LoraOTA-v3.6"
+#endif
 
 #ifndef FIRMWARE_BUILD_DATE
 #define FIRMWARE_BUILD_DATE "15 Oct 2026"
@@ -48,7 +60,7 @@
 #define LORA_CR 5
 #endif
 #ifndef LORA_TX_POWER
-#define LORA_TX_POWER 20
+#define LORA_TX_POWER 22
 #endif
 #ifndef MAX_LORA_TX_POWER
 #define MAX_LORA_TX_POWER LORA_TX_POWER
@@ -194,11 +206,16 @@ protected:
   }
 
 public:
-  void savePrefs() {
+  bool savePrefs() {
     _prefs.node_lat = sensors.node_lat;
     _prefs.node_lon = sensors.node_lon;
-    _store->savePrefs(_prefs);
+#ifdef MESHCORE_LORA_OTA_COMPANION
+    if (!wifi_prefs::saveVerified(*_store, _prefs)) return false;
+#else
+    if (!_store->savePrefs(_prefs)) return false;
+#endif
     _prefs.clearDirty();
+    return true;
   }
 
 #if ENV_INCLUDE_GPS == 1
@@ -255,7 +272,11 @@ private:
   bool _iter_started;
   bool _cli_rescue;
   bool send_unscoped;   // force un-scoped flood (instead of using send_scope)
+#ifdef MESHCORE_LORA_OTA_COMPANION
+  char cli_command[192]; // Complete versioned session import token plus command.
+#else
   char cli_command[80];
+#endif
   char reply_buf[166];
   uint8_t app_target_ver;
   uint8_t *sign_data;

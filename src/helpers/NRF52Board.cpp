@@ -4,9 +4,23 @@
 
 #include <bluefruit.h>
 #include <nrf_soc.h>
+#ifdef MESHCORE_LORA_OTA
+#include "nrf52/LoraOTA.h"
+#endif
 
 #ifdef USE_CC310_HW_CRYPTO
 #include <Adafruit_nRFCrypto.h>
+#endif
+
+#ifdef MESHCORE_LORA_OTA
+bool NRF52Board::handleCommand(const char* command, uint32_t sender_timestamp, char* reply) {
+  (void)sender_timestamp;
+  return nrf52_lora_ota::handleCommand(command, reply);
+}
+void NRF52Board::onBootComplete() { nrf52_lora_ota::bootComplete(); }
+void NRF52Board::loop() { nrf52_lora_ota::loop(); }
+void NRF52Board::onBeforeTransmit() { nrf52_lora_ota::transmitting(true); }
+void NRF52Board::onAfterTransmit() { nrf52_lora_ota::transmitting(false); }
 #endif
 
 static BLEDfu bledfu;
@@ -410,6 +424,13 @@ bool NRF52Board::getBootloaderVersion(char* out, size_t max_len) {
 }
 
 bool NRF52Board::startOTAUpdate(const char *id, char reply[]) {
+#ifdef MESHCORE_LORA_OTA
+  if (nrf52_lora_ota::installed() && !nrf52_lora_ota::bleDfuAvailable()) {
+    strcpy(reply, "Error: use start loraota <MHz> <seconds>");
+    return true; // reply is handled; this bootloader has no BLE DFU
+  }
+#endif
+
   // Config the peripheral connection with maximum bandwidth
   // more SRAM required by SoftDevice
   // Note: All config***() function must be called before begin()

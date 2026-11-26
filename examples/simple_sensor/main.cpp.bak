@@ -1,0 +1,512 @@
+#include "SensorMesh.h"
+#include "ThresholdStore.h"
+#include "SensorIntervalStore.h"
+
+#include <stdlib.h>
+#include <stdio.h>
+#include <string.h>
+
+#ifdef DISPLAY_CLASS
+  #include "UITask.h"
+  static UITask ui_task(display);
+#endif
+
+class MyMesh : public SensorMesh {
+public:
+  MyMesh(mesh::MainBoard& board, mesh::Radio& radio, mesh::MillisecondClock& ms, mesh::RNG& rng, mesh::RTCClock& rtc, mesh::MeshTables& tables)
+     : SensorMesh(board, radio, ms, rng, rtc, tables), 
+       battery_data(12*24, 5*60)    // 24 hours worth of battery data, every 5 minutes
+  {
+  }
+  void beginThresholds(FILESYSTEM* fs) {
+    bool restored = thresholds.begin(fs);
+
+    Serial.println(restored
+        ? "Thresholds restored from flash"
+        : "Threshold defaults loaded (all disabled)");
+  }
+  void beginInterval(FILESYSTEM* fs) {
+          bool restored = interval_store.begin(fs, getSensorReadIntervalSecs());
+          setSensorReadIntervalSecs(interval_store.seconds());
+          Serial.printf("Sensor interval: %lu seconds (%s)\n",
+                        (unsigned long)getSensorReadIntervalSecs(),
+                        restored ? "restored" : "compiled default");
+  }
+
+protected:
+  /* ========================== custom logic here ========================== */
+
+TimeSeriesData battery_data;
+
+// Battery alarm with hysteresis
+  Trigger battery_alert;
+  bool battery_alarm_active = false;
+// Saved configuration for the 3 INA3221 inputs
+  ThresholdStore thresholds;
+// save polling interval
+  SensorIntervalStore interval_store;
+// INA3221 monitoring configuration
+// CH2 = INA1, CH3 = INA2, CH4 = INA3
+// Enable only channels that are physically connected.
+  bool monitor_ina[3] = {false, false, false};
+// Each input maintains independent alarm state
+  Trigger ina_alert[3];
+  bool ina_alarm_active[3] = {false, false, false};
+
+// RAK13001 optocoupler alarm
+  Trigger opto_alert;
+
+ 
+void onSensorDataRead() override {
+
+    // ---- RAK4631 battery voltage ----
+    float batt = getVoltage(TELEM_CHANNEL_SELF);
+
+    battery_data.recordData(getRTCClock(), batt);
+
+    // Alarm below 3.4V, clear above 3.6V
+    if (!battery_alarm_active && batt < 3.4f)
+        battery_alarm_active = true;
+
+    if (battery_alarm_active && batt >= 3.6f)
+        battery_alarm_active = false;
+
+    alertIf(battery_alarm_active, battery_alert,
+            HIGH_PRI_ALERT,
+            "RAK4631 battery voltage LOW");
+
+  
+// Monitor INA3221 inputs 1, 2, 3.
+// Physical input 1 maps to MeshCore CH2.
+    for (int i = 0; i < 3; ++i) {
+
+        if (!thresholds.enabled(i)) {
+            ina_alarm_active[i] = false;
+            alertIf(false, ina_alert[i],
+                    HIGH_PRI_ALERT, "");
+            continue;
+        }
+
+        float voltage = getVoltage(i + 2);
+
+        // Alarm activates below LOW threshold.
+        if (!ina_alarm_active[i] &&
+            voltage < thresholds.lowVolts(i)) {
+            ina_alarm_active[i] = true;
+        }
+
+        // Alarm clears at the higher CLEAR threshold.
+        if (ina_alarm_active[i] &&
+            voltage >= thresholds.clearVolts(i)) {
+            ina_alarm_active[i] = false;
+        }
+
+        char message[80];
+        snprintf(message, sizeof(message),
+            "INA3221 CH%d LOW: %.2fV",
+            i + 2, (double)voltage);
+
+        alertIf(ina_alarm_active[i],
+                ina_alert[i],
+                HIGH_PRI_ALERT,
+                message);
+    }
+    // ---- RAK13001 optocoupler input ----
+    // Active LOW
+    bool input_active = (digitalRead(WB_SW1) == LOW);
+
+    alertIf(input_active, opto_alert,
+            HIGH_PRI_ALERT,
+            "RAK13001 optocoupler ACTIVE");
+}
+
+  int querySeriesData(uint32_t start_secs_ago, uint32_t end_secs_ago, MinMaxAvg dest[], int max_num) override {
+    battery_data.calcMinMaxAvg(getRTCClock(), start_secs_ago, end_secs_ago, &dest[0], TELEM_CHANNEL_SELF, LPP_VOLTAGE);
+    return 1;
+  }
+
+
+bool handleCustomCommand(uint32_t sender_timestamp,
+                         char* command, char* reply) override {
+    (void)sender_timestamp;
+// set polling interval cli parsing
+        if (strcmp(command, "interval") == 0 ||
+            strcmp(command, "interval get") == 0) {
+          snprintf(reply, 160, "interval=%lus",
+                   (unsigned long)getSensorReadIntervalSecs());
+          return true;
+        }
+        if (strcmp(command, "interval reset") == 0) {
+          if (!interval_store.reset()) {
+            strcpy(reply, "ERR interval flash save");
+          } else {
+            setSensorReadIntervalSecs(interval_store.seconds());
+            snprintf(reply, 160, "OK interval=%lus saved",
+                     (unsigned long)getSensorReadIntervalSecs());
+          }
+          return true;
+        }
+        if (strncmp(command, "interval set ", 13) == 0) {
+          const char* text = command + 13;
+          char* end = nullptr;
+          unsigned long secs = strtoul(text, &end, 10);
+          if (end == text || *end != '\0' ||
+              secs < SensorIntervalStore::MIN_SECONDS ||
+              secs > SensorIntervalStore::MAX_SECONDS) {
+            strcpy(reply, "ERR interval range 5..3600 seconds");
+          } else if (!interval_store.setSeconds((uint32_t)secs)) {
+            strcpy(reply, "ERR interval flash save");
+          } else {
+            setSensorReadIntervalSecs(interval_store.seconds());
+            snprintf(reply, 160, "OK interval=%lus saved",
+                     (unsigned long)getSensorReadIntervalSecs());
+          }
+          return true;
+        }
+        if (strncmp(command, "interval", 8) == 0) {
+          strcpy(reply, "ERR use interval [get|set N|reset]");
+          return true;
+        }
+
+// -------- Persistent INA3221 thresholds --------
+
+    if (strcmp(command, "threshold list") == 0) {
+        snprintf(reply, 160,
+            "CH2:%s %u/%umV\n"
+            "CH3:%s %u/%umV\n"
+            "CH4:%s %u/%umV",
+            thresholds.enabled(0) ? "on" : "off",
+            (unsigned)(thresholds.lowVolts(0) * 1000),
+            (unsigned)(thresholds.clearVolts(0) * 1000),
+            thresholds.enabled(1) ? "on" : "off",
+            (unsigned)(thresholds.lowVolts(1) * 1000),
+            (unsigned)(thresholds.clearVolts(1) * 1000),
+            thresholds.enabled(2) ? "on" : "off",
+            (unsigned)(thresholds.lowVolts(2) * 1000),
+            (unsigned)(thresholds.clearVolts(2) * 1000));
+        return true;
+    }
+
+    if (strcmp(command, "threshold reset") == 0) {
+        if (!thresholds.reset()) {
+            strcpy(reply, "ERR flash write");
+            return true;
+        }
+
+        for (int i = 0; i < 3; ++i) {
+            ina_alarm_active[i] = false;
+            alertIf(false, ina_alert[i], HIGH_PRI_ALERT, "");
+        }
+
+        strcpy(reply, "OK defaults saved, alarms disabled");
+        return true;
+    }
+
+    if (strncmp(command, "threshold get ", 14) == 0) {
+        int ch;
+        char extra[2];
+
+        if (sscanf(command + 14, "%d %1s",
+                   &ch, extra) != 1 ||
+            ch < 2 || ch > 4) {
+            strcpy(reply, "ERR channel must be 2-4");
+            return true;
+        }
+
+        int i = ch - 2;
+        unsigned lo = (unsigned)(thresholds.lowVolts(i) * 1000 + 0.5f);
+        unsigned hi = (unsigned)(thresholds.clearVolts(i) * 1000 + 0.5f);
+
+        snprintf(reply, 160,
+            "CH%d %s low=%u.%03uV clear=%u.%03uV",
+            ch, thresholds.enabled(i) ? "on" : "off",
+            lo / 1000, lo % 1000,
+            hi / 1000, hi % 1000);
+        return true;
+    }
+
+    if (strncmp(command, "threshold set ", 14) == 0) {
+        int ch;
+        char lowText[20], clearText[20], extra[2];
+
+        if (sscanf(command + 14, "%d %19s %19s %1s",
+                   &ch, lowText, clearText, extra) != 3 ||
+            ch < 2 || ch > 4) {
+            strcpy(reply, "ERR usage: threshold set CH LOW CLEAR");
+            return true;
+        }
+
+        char* end;
+        float lo = strtof(lowText, &end);
+
+        if (end == lowText || *end != '\0') {
+            strcpy(reply, "ERR invalid low voltage");
+            return true;
+        }
+
+        float hi = strtof(clearText, &end);
+
+        if (end == clearText || *end != '\0' ||
+            !(lo >= 0.0f && hi > lo && hi <= 26.0f)) {
+            strcpy(reply, "ERR require 0<=LOW<CLEAR<=26V");
+            return true;
+        }
+
+        uint16_t lo_mV = (uint16_t)(lo * 1000.0f + 0.5f);
+        uint16_t hi_mV = (uint16_t)(hi * 1000.0f + 0.5f);
+
+        if (lo_mV >= hi_mV) {
+            strcpy(reply, "ERR limits too close");
+            return true;
+        }
+
+        int i = ch - 2;
+
+        if (!thresholds.setLimits(i, lo_mV, hi_mV)) {
+            strcpy(reply, "ERR flash save failed");
+            return true;
+        }
+
+        // Rearm the alarm following a configuration change.
+        ina_alarm_active[i] = false;
+        alertIf(false, ina_alert[i], HIGH_PRI_ALERT, "");
+
+        snprintf(reply, 160,
+            "OK CH%d low=%u.%03u clear=%u.%03u saved",
+            ch,
+            (unsigned)(lo_mV / 1000),
+            (unsigned)(lo_mV % 1000),
+            (unsigned)(hi_mV / 1000),
+            (unsigned)(hi_mV % 1000));
+        return true;
+    }
+
+    if (strncmp(command, "threshold enable ", 17) == 0 ||
+        strncmp(command, "threshold disable ", 18) == 0) {
+
+        bool enable =
+            strncmp(command, "threshold enable ", 17) == 0;
+
+        const char* arg = command + (enable ? 17 : 18);
+        int ch;
+        char extra[2];
+
+        if (sscanf(arg, "%d %1s", &ch, extra) != 1 ||
+            ch < 2 || ch > 4) {
+            strcpy(reply, "ERR channel must be 2-4");
+            return true;
+        }
+
+        int i = ch - 2;
+
+        if (!thresholds.setEnabled(i, enable)) {
+            strcpy(reply, "ERR flash save failed");
+            return true;
+        }
+
+        ina_alarm_active[i] = false;
+        alertIf(false, ina_alert[i], HIGH_PRI_ALERT, "");
+
+        snprintf(reply, 160,
+            "OK CH%d %s saved",
+            ch, enable ? "enabled" : "disabled");
+        return true;
+    }
+
+    if (strncmp(command, "threshold", 9) == 0) {
+        strcpy(reply,
+            "ERR use threshold list/get/set/enable/disable/reset");
+        return true;
+    }
+    // RAK13001: energize relay
+    if (strcmp(command, "relay on") == 0) {
+        digitalWrite(WB_IO4, HIGH);
+        strcpy(reply, "OK relay=on");
+        return true;
+    }
+
+    // RAK13001: de-energize relay
+    if (strcmp(command, "relay off") == 0) {
+        digitalWrite(WB_IO4, LOW);
+        strcpy(reply, "OK relay=off");
+        return true;
+    }
+
+    // Read commanded relay output state
+    if (strcmp(command, "relay status") == 0) {
+        strcpy(reply, digitalRead(WB_IO4) == HIGH
+                     ? "relay=on" : "relay=off");
+        return true;
+    }
+    // Read relay output and optocoupler input
+    // Optocoupler is active LOW
+    if (strcmp(command, "get io") == 0) {
+        unsigned relay = (digitalRead(WB_IO4) == HIGH);
+        unsigned input = (digitalRead(WB_SW1) == LOW);
+
+        snprintf(reply, 160, "relay=%u input=%u",
+                 relay, input);
+        return true;
+    }
+    // Diagnose GPIO configuration directly on nRF52840
+    if (strcmp(command, "relay diag") == 0) {
+        snprintf(reply, 160,
+            "pwrdir=%lu pwrout=%lu dir=%lu out=%lu",
+            (unsigned long)((NRF_P1->DIR >> 2) & 1UL),
+            (unsigned long)((NRF_P1->OUT >> 2) & 1UL),
+            (unsigned long)((NRF_P0->DIR >> 4) & 1UL),
+            (unsigned long)((NRF_P0->OUT >> 4) & 1UL));
+        return true;
+    }
+
+    // Pass remaining commands to standard SensorMesh CLI
+    return false;
+}
+  /* ======================================================================= */
+};
+
+StdRNG fast_rng;
+SimpleMeshTables tables;
+
+MyMesh the_mesh(board, radio_driver, *new ArduinoMillis(), fast_rng, rtc_clock, tables);
+
+void halt() {
+  while (1) ;
+}
+
+static char command[160];
+
+void setup() {
+  Serial.begin(115200);
+  delay(1000);
+
+  board.begin();
+
+#ifdef HAS_EXTERNAL_WATCHDOG
+  external_watchdog.begin();
+#endif
+
+#ifdef DISPLAY_CLASS
+  if (display.begin()) {
+    display.startFrame();
+    display.print("Please wait...");
+    display.endFrame();
+  }
+#endif
+
+  if (!radio_init()) { halt(); }
+
+  fast_rng.begin(radio_driver.getRngSeed());
+
+  FILESYSTEM* fs;
+#if defined(NRF52_PLATFORM) || defined(STM32_PLATFORM)
+  InternalFS.begin();
+  fs = &InternalFS;
+  IdentityStore store(InternalFS, "");
+#elif defined(ESP32)
+  SPIFFS.begin(true);
+  fs = &SPIFFS;
+  IdentityStore store(SPIFFS, "/identity");
+#elif defined(RP2040_PLATFORM)
+  LittleFS.begin();
+  fs = &LittleFS;
+  IdentityStore store(LittleFS, "/identity");
+  store.begin();
+#else
+  #error "need to define filesystem"
+#endif
+  if (!store.load("_main", the_mesh.self_id)) {
+    MESH_DEBUG_PRINTLN("Generating new keypair");
+    the_mesh.self_id = radio_new_identity();   // create new random identity
+    int count = 0;
+    while (count < 10 && (the_mesh.self_id.pub_key[0] == 0x00 || the_mesh.self_id.pub_key[0] == 0xFF)) {  // reserved id hashes
+      the_mesh.self_id = radio_new_identity(); count++;
+    }
+    store.save("_main", the_mesh.self_id);
+  }
+
+  Serial.print("Sensor ID: ");
+  mesh::Utils::printHex(Serial, the_mesh.self_id.pub_key, PUB_KEY_SIZE); Serial.println();
+
+  command[0] = 0;
+
+// Detect I2C sensors and perform GPS probing
+  sensors.begin();
+
+// RAK13001: ensure relay output starts LOW
+// before enabling switched peripheral power.
+   digitalWrite(WB_IO4, LOW);
+   pinMode(WB_IO4, OUTPUT);
+
+// Enable WisBlock switched 3.3V peripheral supply
+   digitalWrite(WB_IO2, HIGH);
+   pinMode(WB_IO2, OUTPUT);
+
+// RAK13001 optocoupler input, active LOW
+   pinMode(WB_SW1, INPUT_PULLUP);
+
+// Diagnostic output during boot
+   Serial.printf(
+		 "RAK13001 initialized: relay=%d input=%d\n",
+	digitalRead(WB_IO4),
+    	digitalRead(WB_SW1)
+	);
+  the_mesh.beginThresholds(fs);
+  the_mesh.beginInterval(fs);
+  the_mesh.begin(fs);
+
+#ifdef DISPLAY_CLASS
+  ui_task.begin(the_mesh.getNodePrefs(), FIRMWARE_BUILD_DATE, FIRMWARE_VERSION);
+#endif
+
+  // send out initial zero hop Advertisement to the mesh
+#if ENABLE_ADVERT_ON_BOOT == 1
+  the_mesh.sendSelfAdvertisement(16000, false);
+#endif
+}
+
+void loop() {
+  int len = strlen(command);
+  // `command` must stay NUL-terminated within its bounds. If it ever isn't,
+  // strlen() above can return >= sizeof(command) and the loop below would then
+  // index past the buffer, so clamp defensively.
+  if (len >= (int)sizeof(command)) {
+    command[0] = 0;
+    len = 0;
+  }
+  while (Serial.available() && len < sizeof(command)-1) {
+    char c = Serial.read();
+    if (c != '\n') {
+      command[len++] = c;
+      command[len] = 0;
+    }
+    Serial.print(c);
+  }
+  if (len == sizeof(command)-1) {  // buffer full: treat as a completed line
+    command[sizeof(command)-2] = '\r';  // place end-of-line marker inside the buffer
+    command[sizeof(command)-1] = 0;     // keep the buffer NUL-terminated
+  }
+
+  if (len > 0 && command[len - 1] == '\r') {  // received complete line
+    command[len - 1] = 0;  // replace newline with C string null terminator
+    char reply[160];
+    the_mesh.handleCommand(NULL, 0, command, reply);  // NOTE: there is no sender_timestamp via serial!
+    if (reply[0]) {
+      Serial.print("  -> "); Serial.println(reply);
+    }
+
+    command[0] = 0;  // reset command buffer
+  }
+
+  board.loop();   // let the board feed its watchdog, run periodic housekeeping
+
+  the_mesh.loop();
+  sensors.loop();
+#ifdef DISPLAY_CLASS
+  ui_task.loop();
+#endif
+  rtc_clock.tick();
+#ifdef HAS_EXTERNAL_WATCHDOG
+  external_watchdog.loop();
+#endif
+}

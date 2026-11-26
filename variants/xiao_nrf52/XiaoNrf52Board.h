@@ -11,14 +11,16 @@
 #ifdef XIAO_NRF52
 
 class XiaoNrf52Board : public NRF52BoardDCDC {
+  void beginImpl(bool defer_radio);
 protected:
-#if NRF52_POWER_MANAGEMENT
+#ifdef NRF52_POWER_MANAGEMENT
   void initiateShutdown(uint8_t reason) override;
 #endif
 
 public:
   XiaoNrf52Board() : NRF52Board("XIAO_NRF52_OTA") {}
   void begin();
+  void beginForRadioStartup();
 
 #if defined(P_LORA_TX_LED)
   void onBeforeTransmit() override {

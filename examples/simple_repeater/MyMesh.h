@@ -2,6 +2,9 @@
 
 #include <Arduino.h>
 #include <Mesh.h>
+#ifdef RCLI
+#include <helpers/ReliableCLIServer.h>
+#endif
 #include <RTClib.h>
 #include <target.h>
 
@@ -67,7 +70,11 @@ struct NeighbourInfo {
 };
 
 #ifndef FIRMWARE_BUILD_DATE
-  #define FIRMWARE_BUILD_DATE   "15 Oct 2026"
+  #define FIRMWARE_BUILD_DATE   __DATE__
+#endif
+
+#ifndef FIRMWARE_VERSION
+  #define FIRMWARE_VERSION   "v1.18.0-LoraOTA-RLY-v2.7"
 #endif
 
 #ifndef FIRMWARE_VERSION
@@ -79,6 +86,15 @@ struct NeighbourInfo {
 #define PACKET_LOG_FILE  "/packet_log"
 
 class MyMesh : public mesh::Mesh, public CommonCLICallbacks {
+#ifdef RCLI
+  friend class rcli::Server<MyMesh>;
+  rcli::Server<MyMesh> _rcli;
+  void executeReliableCLI(ClientInfo* client, uint32_t timestamp, char* command, char* reply) {
+    handleCommand(timestamp, command, reply, client);
+  }
+  void onAckRecv(mesh::Packet* packet, uint32_t ack_crc) override;
+#endif
+
   FILESYSTEM* _fs;
   uint32_t last_millis;
   uint64_t uptime_millis;
@@ -226,7 +242,7 @@ public:
   void saveIdentity(const mesh::LocalIdentity& new_id) override;
   void clearStats() override;
 
-  void handleCommand(uint32_t sender_timestamp, char* command, char* reply);
+  void handleCommand(uint32_t sender_timestamp, char* command, char* reply, ClientInfo* from = nullptr);
   void loop();
 
 #if defined(WITH_BRIDGE)

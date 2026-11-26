@@ -13,6 +13,11 @@ const PowerMgtConfig power_config = {
 };
 
 void RAK3401Board::initiateShutdown(uint8_t reason) {
+  if (reason == SHUTDOWN_REASON_LOW_VOLTAGE) {
+    Wire.end();
+    digitalWrite(P_LORA_RESET, LOW);
+    pinMode(P_LORA_RESET, OUTPUT);
+  }
   // Disable SKY66122 FEM (CSD+CPS LOW = shutdown, <1 uA)
   digitalWrite(SX126X_POWER_EN, LOW);
 
@@ -29,6 +34,29 @@ void RAK3401Board::initiateShutdown(uint8_t reason) {
 #endif
 
 void RAK3401Board::begin() {
+  beginImpl(false);
+}
+
+void RAK3401Board::beginForRadioStartup() {
+  beginImpl(true);
+}
+
+void RAK3401Board::setRadioStartupPower(bool enabled) {
+  if (!enabled) Wire.end();  // no active I2C peripheral during backoff
+  digitalWrite(SX126X_POWER_EN, enabled ? HIGH : LOW);
+#if !defined(ETHERNET_ENABLED)
+  // Keep the sensor rail / RAK3401 PA boost off during startup backoff.
+  // Ethernet POE needs this rail continuously, including during backoff.
+  digitalWrite(WB_IO2, enabled ? HIGH : LOW);
+#endif
+  if (enabled) {
+    digitalWrite(P_LORA_RESET, HIGH);
+    delay(10);
+    Wire.begin();
+  }
+}
+
+void RAK3401Board::beginImpl(bool defer_radio) {
   NRF52BoardDCDC::begin();
   pinMode(PIN_VBAT_READ, INPUT);
 #ifdef PIN_USER_BTN
@@ -44,6 +72,24 @@ void RAK3401Board::begin() {
 #endif
 
   Wire.begin();
+
+  if (defer_radio) {
+    // No SPI or SX1262 initialization here. Keep reset asserted until VBAT
+    // passes the server startup gate, including on USB/external power.
+    digitalWrite(P_LORA_RESET, LOW);
+    pinMode(P_LORA_RESET, OUTPUT);
+    digitalWrite(SX126X_POWER_EN, LOW);
+    pinMode(SX126X_POWER_EN, OUTPUT);
+#if !defined(ETHERNET_ENABLED)
+    digitalWrite(WB_IO2, LOW);
+    pinMode(WB_IO2, OUTPUT);
+#endif
+#ifdef NRF52_POWER_MANAGEMENT
+    pwrmgtInit();
+    boot_voltage_mv = getBattMilliVolts();
+#endif
+    return;
+  }
 
   // PIN_3V3_EN (WB_IO2, P0.34) controls the 3V3_S switched peripheral rail
   // AND the 5V boost regulator (U5) on the RAK13302 that powers the SKY66122 PA.

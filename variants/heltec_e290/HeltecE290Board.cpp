@@ -1,6 +1,10 @@
 #include "HeltecE290Board.h"
 
 void HeltecE290Board::begin() {
+#ifdef HELTEC_E290_2W
+    digitalWrite(SX126X_RXEN, LOW);
+    pinMode(SX126X_RXEN, OUTPUT);
+#endif
     ESP32Board::begin();
 
     pinMode(PIN_ADC_CTRL, OUTPUT);
@@ -36,5 +40,9 @@ void HeltecE290Board::begin() {
   }
 
   const char* HeltecE290Board::getManufacturerName() const {
+#ifdef HELTEC_E290_2W
+    return "Heltec E290 2W";
+#else
     return "Heltec E290";
+#endif
   }

@@ -1,125 +1,252 @@
 #include "UITask.h"
-#include <Arduino.h>
-#include <helpers/CommonCLI.h>
+#include "MyMesh.h"
+#include <stdio.h>
+#include <string.h>
 
-#ifndef USER_BTN_PRESSED
-#define USER_BTN_PRESSED LOW
-#endif
+extern MyMesh the_mesh;
 
-#define AUTO_OFF_MILLIS      20000  // 20 seconds
-#define BOOT_SCREEN_MILLIS   4000   // 4 seconds
+void UITask::begin(NodePrefs* prefs, const char*, const char*) {
+  _prefs = prefs;
 
-// 'meshcore', 128x13px
-static const uint8_t meshcore_logo [] PROGMEM = {
-    0x3c, 0x01, 0xe3, 0xff, 0xc7, 0xff, 0x8f, 0x03, 0x87, 0xfe, 0x1f, 0xfe, 0x1f, 0xfe, 0x1f, 0xfe, 
-    0x3c, 0x03, 0xe3, 0xff, 0xc7, 0xff, 0x8e, 0x03, 0x8f, 0xfe, 0x3f, 0xfe, 0x1f, 0xff, 0x1f, 0xfe, 
-    0x3e, 0x03, 0xc3, 0xff, 0x8f, 0xff, 0x0e, 0x07, 0x8f, 0xfe, 0x7f, 0xfe, 0x1f, 0xff, 0x1f, 0xfc, 
-    0x3e, 0x07, 0xc7, 0x80, 0x0e, 0x00, 0x0e, 0x07, 0x9e, 0x00, 0x78, 0x0e, 0x3c, 0x0f, 0x1c, 0x00, 
-    0x3e, 0x0f, 0xc7, 0x80, 0x1e, 0x00, 0x0e, 0x07, 0x1e, 0x00, 0x70, 0x0e, 0x38, 0x0f, 0x3c, 0x00, 
-    0x7f, 0x0f, 0xc7, 0xfe, 0x1f, 0xfc, 0x1f, 0xff, 0x1c, 0x00, 0x70, 0x0e, 0x38, 0x0e, 0x3f, 0xf8, 
-    0x7f, 0x1f, 0xc7, 0xfe, 0x0f, 0xff, 0x1f, 0xff, 0x1c, 0x00, 0xf0, 0x0e, 0x38, 0x0e, 0x3f, 0xf8, 
-    0x7f, 0x3f, 0xc7, 0xfe, 0x0f, 0xff, 0x1f, 0xff, 0x1c, 0x00, 0xf0, 0x1e, 0x3f, 0xfe, 0x3f, 0xf0, 
-    0x77, 0x3b, 0x87, 0x00, 0x00, 0x07, 0x1c, 0x0f, 0x3c, 0x00, 0xe0, 0x1c, 0x7f, 0xfc, 0x38, 0x00, 
-    0x77, 0xfb, 0x8f, 0x00, 0x00, 0x07, 0x1c, 0x0f, 0x3c, 0x00, 0xe0, 0x1c, 0x7f, 0xf8, 0x38, 0x00, 
-    0x73, 0xf3, 0x8f, 0xff, 0x0f, 0xff, 0x1c, 0x0e, 0x3f, 0xf8, 0xff, 0xfc, 0x70, 0x78, 0x7f, 0xf8, 
-    0xe3, 0xe3, 0x8f, 0xff, 0x1f, 0xfe, 0x3c, 0x0e, 0x3f, 0xf8, 0xff, 0xfc, 0x70, 0x3c, 0x7f, 0xf8, 
-    0xe3, 0xe3, 0x8f, 0xff, 0x1f, 0xfc, 0x3c, 0x0e, 0x1f, 0xf8, 0xff, 0xf8, 0x70, 0x3c, 0x7f, 0xf8, 
-};
+  pinMode(_up.pin, INPUT_PULLUP);
+  pinMode(_down.pin, INPUT_PULLUP);
 
-void UITask::begin(NodePrefs* node_prefs, const char* build_date, const char* firmware_version) {
-  _prevBtnState = HIGH;
-  _auto_off = millis() + AUTO_OFF_MILLIS;
-  _node_prefs = node_prefs;
   _display->turnOn();
-
-  // strip off dash and commit hash by changing dash to null terminator
-  // e.g: v1.2.3-abcdef -> v1.2.3
-  char *version = strdup(firmware_version);
-  char *dash = strchr(version, '-');
-  if(dash){
-    *dash = 0;
-  }
-
-  // v1.2.3 (1 Jan 2025)
-  snprintf(_version_info, sizeof(_version_info), "%s (%s)", version, build_date);
-  free(version);
+  _dirty = true;
 }
 
-void UITask::renderCurrScreen() {
-  char tmp[80];
-  if (millis() < BOOT_SCREEN_MILLIS) { // boot screen
-    // meshcore logo
-    _display->setColor(UIColor::corp_blue);
-    int logoWidth = 128;
-    _display->drawXbm((_display->width() - logoWidth) / 2, 3, meshcore_logo, logoWidth, 13);
+bool UITask::pressed(Button& button, uint32_t now) {
+  const int value = digitalRead(button.pin);
 
-    // meshcore website
-    const char* website = "https://meshcore.io";
-    _display->setColor(UIColor::primary_txt);
-    _display->setTextSize(1);
-    uint16_t websiteWidth = _display->getTextWidth(website);
-    _display->setCursor((_display->width() - websiteWidth) / 2, 22);
-    _display->print(website);
-
-    // version info
-    _display->setTextSize(1);
-    uint16_t versionWidth = _display->getTextWidth(_version_info);
-    _display->setCursor((_display->width() - versionWidth) / 2, 35);
-    _display->print(_version_info);
-
-    // node type
-    const char* node_type = "< Room Server >";
-    uint16_t typeWidth = _display->getTextWidth(node_type);
-    _display->setCursor((_display->width() - typeWidth) / 2, 48);
-    _display->print(node_type);
-  } else {  // home screen
-    // node name
-    _display->setCursor(0, 0);
-    _display->setTextSize(1);
-    _display->setColor(UIColor::primary_txt);
-    _display->print(_node_prefs->node_name);
-
-    // freq / sf
-    _display->setCursor(0, 20);
-    sprintf(tmp, "FREQ: %06.3f SF%d", _node_prefs->freq, _node_prefs->sf);
-    _display->print(tmp);
-
-    // bw / cr
-    _display->setCursor(0, 30);
-    sprintf(tmp, "BW: %03.2f CR: %d", _node_prefs->bw, _node_prefs->cr);
-    _display->print(tmp);
+  if (value != button.raw) {
+    button.raw = value;
+    button.changed = now;
   }
+
+  if (button.stable != button.raw &&
+      uint32_t(now - button.changed) >= 40) {
+    button.stable = button.raw;
+    return button.stable == LOW;
+  }
+
+  return false;
 }
 
 void UITask::loop() {
-#ifdef PIN_USER_BTN
-  if (millis() >= _next_read) {
-    int btnState = digitalRead(PIN_USER_BTN);
-    if (btnState != _prevBtnState) {
-      if (btnState == USER_BTN_PRESSED) {  // pressed?
-        if (_display->isOn()) {
-          // TODO: any action ?
-        } else {
-          _display->turnOn();
+  const uint32_t now = millis();
+  static char displayedEnvironment[64] = {};
+  char environment[64];
+  the_mesh.formatEnvironment(environment, sizeof(environment), true);
+  if (strcmp(environment, displayedEnvironment) != 0) {
+    snprintf(displayedEnvironment, sizeof(displayedEnvironment), "%s", environment);
+    _dirty = true;
+  }
+  const int count = the_mesh.getDisplayPostCount();
+  const PostInfo* latest = the_mesh.getDisplayPost(0);
+  const uint32_t newest = latest ? latest->post_timestamp : 0;
+
+  if (newest != _newest) {
+    // Preserve the selected post while reading older history.
+    if (_age > 0 && _selected != 0) {
+      bool found = false;
+
+      for (int age = 0; age < count; ++age) {
+        const PostInfo* post = the_mesh.getDisplayPost(age);
+        if (post && post->post_timestamp == _selected) {
+          _age = age;
+          found = true;
+          break;
         }
-        _auto_off = millis() + AUTO_OFF_MILLIS;   // extend auto-off timer
       }
-      _prevBtnState = btnState;
-    }
-    _next_read = millis() + 200;  // 5 reads per second
-  }
-#endif
 
-  if (_display->isOn()) {
-    if (millis() >= _next_refresh) {
-      _display->startFrame();
-      renderCurrScreen();
-      _display->endFrame();
-
-      _next_refresh = millis() + 1000;   // refresh every second
+      // If it was overwritten, show the oldest remaining post.
+      if (!found) _age = count ? count - 1 : 0;
     }
-    if (millis() > _auto_off) {
-      _display->turnOff();
+
+    _newest = newest;
+    _dirty = true;
+  }
+
+  const bool up = pressed(_up, now);
+  const bool down = pressed(_down, now);
+
+  if (up && _age + 1 < count) {
+    ++_age;
+    _dirty = true;
+  }
+
+  if (down && _age > 0) {
+    --_age;
+    _dirty = true;
+  }
+
+  const PostInfo* selected = the_mesh.getDisplayPost(_age);
+  _selected = selected ? selected->post_timestamp : 0;
+
+  // Coalesce changes instead of refreshing for every loop iteration.
+  if (_dirty && uint32_t(now - _lastRefresh) >= 1000) {
+    render();
+    _lastRefresh = millis();
+    _dirty = false;
+  }
+}
+
+void UITask::render() {
+  const int LINE_HEIGHT = 10;
+  const int TOP = 14;
+  const int MAX_ROWS = 12;
+
+  // Leave room for the final character's advance and screen edge.
+  const int TEXT_WIDTH = _display->width() - 12;
+  const size_t MAX_COLUMNS = 46;
+
+  // 11 rows on the E290: y = 14, 24, ... 114.
+  int rows = (_display->height() - TOP) / LINE_HEIGHT;
+  if (rows < 1) rows = 1;
+  if (rows > MAX_ROWS) rows = MAX_ROWS;
+
+  char lines[MAX_ROWS][96] = {};
+  int written = 0;
+  const int count = the_mesh.getDisplayPostCount();
+
+  _display->startFrame();
+  _display->setColor(UIColor::primary_txt);
+  _display->setTextSize(1);
+
+  auto appendLine = [&](const char* text, size_t length) {
+    if (length >= sizeof(lines[0])) {
+      length = sizeof(lines[0]) - 1;
+    }
+
+    char* destination = lines[written % rows];
+    memcpy(destination, text, length);
+    destination[length] = '\0';
+    ++written;
+  };
+
+  // Wrap each post independently, from oldest to selected newest.
+  for (int age = count - 1; age >= _age; --age) {
+    const PostInfo* post = the_mesh.getDisplayPost(age);
+    if (!post) continue;
+
+    char message[MAX_POST_TEXT_LEN + 40];
+    snprintf(message, sizeof(message), "%s: %s",
+             the_mesh.getDisplaySenderName(*post),
+             post->text);
+
+    // Normalize CRLF and tabs so they cannot move the cursor.
+    char* destination = message;
+    for (const char* source = message; *source; ++source) {
+      if (*source == '\r') continue;
+
+      unsigned char ch = (unsigned char)*source;
+      *destination++ =
+          (ch < 32 && ch != '\n') ? ' ' : *source;
+    }
+    *destination = '\0';
+
+    const char* text = message;
+
+    while (*text) {
+      if (*text == '\n') {
+        appendLine("", 0);
+        ++text;
+        continue;
+      }
+
+      char candidate[96];
+      size_t fit = 0;
+      size_t lastSpace = 0;
+
+      // Test each character BEFORE accepting it onto this line.
+      while (text[fit] && text[fit] != '\n' &&
+             fit < MAX_COLUMNS &&
+             fit < sizeof(candidate) - 1) {
+        candidate[fit] = text[fit];
+        candidate[fit + 1] = '\0';
+
+        if (_display->getTextWidth(candidate) > TEXT_WIDTH) {
+          break;
+        }
+
+        if (text[fit] == ' ') lastSpace = fit;
+        ++fit;
+      }
+
+      // Ensure forward progress even for an oversized glyph.
+      if (fit == 0) fit = 1;
+
+      size_t take = fit;
+
+      // Prefer a word boundary when more text remains.
+      if (text[fit] && text[fit] != '\n' && lastSpace > 0) {
+        take = lastSpace;
+      }
+
+      appendLine(text, take);
+      text += take;
+
+      // Skip only spaces at the wrap boundary.
+      while (*text == ' ') ++text;
+
+      // A newline after this line is already represented.
+      if (*text == '\n') ++text;
     }
   }
+
+  char environment[64];
+  the_mesh.formatEnvironment(
+      environment, sizeof(environment), true);
+
+  // Bare number is the retained post count.
+  // In history view, +N indicates newer posts.
+  char status[96];
+
+  if (_age == 0) {
+    snprintf(status, sizeof(status), "%d %s",
+             count, environment);
+  } else {
+    snprintf(status, sizeof(status), "%d +%d %s",
+             count, _age, environment);
+  }
+
+  const int rightMargin = 12;
+  const int statusWidth = _display->getTextWidth(status);
+
+  int statusX =
+      _display->width() - rightMargin - statusWidth;
+  if (statusX < 0) statusX = 0;
+
+  char title[80];
+  snprintf(title, sizeof(title), "%s", _prefs->node_name);
+
+  int availableTitleWidth = statusX - 6;
+  if (availableTitleWidth < 0) availableTitleWidth = 0;
+
+  while (strlen(title) &&
+         _display->getTextWidth(title) > availableTitleWidth) {
+    title[strlen(title) - 1] = '\0';
+  }
+
+  _display->setCursor(0, 0);
+  _display->print(title);
+
+  _display->setCursor(statusX, 0);
+  _display->print(status);
+  
+  if (written == 0) {
+    _display->setCursor(0, TOP);
+    _display->print("Waiting for room messages...");
+  } else {
+    const int visible = written < rows ? written : rows;
+    const int first = written - visible;
+
+    for (int row = 0; row < visible; ++row) {
+      _display->setCursor(0, TOP + row * LINE_HEIGHT);
+      _display->print(lines[(first + row) % rows]);
+    }
+  }
+
+  // No footer: all remaining vertical space is for messages.
+  _display->endFrame();
 }

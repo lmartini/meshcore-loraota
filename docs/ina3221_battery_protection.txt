@@ -1,0 +1,158 @@
+INA3221 battery management for boosted LTO batteries
+==================================================
+Scope
+-----
+Repeater and sensor roles using RUNTIME_BATTERY_PROTECTION and
+NRF52_POWER_MANAGEMENT: RAK4631, RAK3401 and XIAO nRF52 in this source tree.
+Ethernet builds remain excluded, as in the existing implementation.
+Companion/ESP32 battery protection is unchanged. No bootloader change required.
+
+Wiring
+------
+Measure the battery BEFORE the boost converter with the selected physical
+INA3221 channel (1, 2 or 3; NOT a MeshCore telemetry channel number).
+INA3221 bus voltage measures IN- relative to common ground. Connect the channel
+so IN- measures the intended battery node; account for shunt drop if carrying
+current. Power the INA3221 logic from a suitable regulated supply (normally
+3.3V), not a depleted single LTO cell. Use common ground and 3.3V I2C pullups.
+The configured INA3221 must be on Wire, at address 0x40..0x43.
+
+RAK server startup restores the switched sensor rail for measurement while
+keeping the radio in reset. On other supported boards the monitor must be
+powered from the regulated rail available during recovery. No INA alert pin
+is required. The RAK3401 sensor rail also powers its PA boost; its idle draw
+is therefore part of recovery consumption.
+
+Commands (same repeater/sensor management CLI)
+---------------------------------------------
+battery status
+battery config
+battery.protect off
+battery.source ina3221 1 0x40
+battery.limits <warning_mV> <shutdown_mV> <recovery_mV>
+battery.check.interval 60
+battery.recovery.delay 600
+battery.protect on
+battery status
+
+Replace the three placeholders with limits appropriate for your actual cell
+or pack. No LTO cutoff is selected automatically. For example, the parser
+accepts `battery.limits 2200 1800 2500`; this illustrates command syntax,
+not a battery-manufacturer recommendation. All voltages refer to the selected
+INA channel, not the boosted output. Address is optional and defaults to 0x40.
+
+battery.limits sets all three thresholds in ONE verified flash transaction,
+avoiding ordering problems between individual voltage commands. Individual
+battery.warn / battery.shutdown / battery.recover commands still work.
+INA shutdown range is 500..25800mV. Warning must be >= shutdown and <=26000mV.
+Recovery must be >= shutdown+200mV and <=26000mV.
+Check interval is 60..3600 seconds; recovery delay is 0..7200 seconds.
+
+Every successful command is immediately saved; there is no separate save
+command. Configure with protection disabled, then enable it only after verifying
+battery status and the limits. Do not leave protection disabled in service.
+Returning to CPU mode with battery.source cpu requires Li-ion-compatible
+thresholds first. `battery reset` restores/saves all original CPU defaults.
+
+Behavior
+--------
+With INA selected and responding, CPU ADC and external/USB-powered detection do not control
+battery protection. The original fixed 3.3V radio startup test is bypassed.
+Normal protection reads the chosen channel at the configured check interval.
+Three consecutive low samples from the SAME active source, 250ms apart plus
+conversion time, trigger a CPU reset into the PRE-RADIO recovery path. A source
+change during confirmation cancels that confirmation. No battery-setting write
+is attempted at low voltage.
+
+If the selected INA is absent, has the wrong ID, times out, returns invalid
+voltage or fails an I2C transaction/configuration restore, use CPU voltage for
+that sample. This fallback is automatic and is NOT written to flash. It uses
+CPU warning 3500mV, cutoff 3000mV, and startup >3300mV (no recovery hold delay),
+not the configured LTO limits. CPU runtime fallback honors external USB power
+and ignores invalid CPU ADC readings, like the original CPU protection.
+A healthy boosted CPU supply therefore keeps the node operational when the
+INA disappears. This intentionally cannot protect the actual LTO charge state
+while its sensor is unavailable. A VALID INA reading of zero remains an actual
+low-voltage reading; it is not treated as sensor absence.
+
+Each battery/status sample probes INA again; the first successful fresh
+conversion restores INA as the active source. During normal operation the
+configured battery.check.interval determines the probe interval (default 300s).
+During recovery the probe happens after every one-second sleep. No flash write
+or manual reconfiguration is needed when the sensor returns.
+
+At EVERY INA-mode boot, including complete power loss, reset and the reset
+following a low-voltage event, radio initialization waits for a valid voltage
+at or above recovery for the entire configured delay. Thus the default 600s
+recovery delay also applies to an ordinary INA-mode reboot. Set a shorter
+battery.recovery.delay if appropriate. A low/failed reading resets the hold.
+Each failed radio-initialization retry requalifies the battery as well.
+If INA disappears during the hold, a valid CPU voltage >3300mV immediately
+allows startup; if CPU voltage is too low, polling continues and still probes
+INA on every wake. A returned INA must complete its configured recovery hold.
+The INA recovery hold is not accumulated across time spent in CPU fallback.
+
+Recovery uses tickless SYSTEMON task sleeps, not SYSTEMOFF/LPCOMP, because
+LPCOMP can only observe the boosted voltage. Voltage is sampled immediately
+and after each one-second task sleep; watchdogs are serviced. Radio/mesh and
+normal sensor initialization have not started. The boost converter and monitor
+still consume power: this is reduced consumption, NOT a physical battery
+isolation switch. Charging must restore power if the boost controller cuts out.
+A missing INA with healthy CPU voltage does NOT keep the radio waiting.
+If both INA is unavailable and the CPU voltage is too low/invalid, startup
+continues polling. USB does not bypass the >3300mV CPU startup gate.
+
+CPU mode keeps existing runtime thresholds, ADC filtering, USB exemption and
+SYSTEMOFF/LPCOMP recovery. XIAO server startup defers its early board voltage
+check until after flash settings are loaded; CPU mode then uses the existing
+shared 3.3V radio startup gate. Companion startup is unaffected.
+
+battery status displays the active source (ina3221, cpu-fallback, or cpu),
+physical channel/address and ACTIVE thresholds. battery config displays the
+SAVED source/thresholds, which do not change on temporary sensor loss.
+For cpu-fallback the status recovery field is the 3300mV startup gate and the
+delay field is zero. The check interval remains the configured interval. Existing generic board
+battery telemetry still reports the CPU ADC; use battery status or INA channel
+telemetry for the actual LTO voltage.
+
+Persistence and compatibility
+-----------------------------
+Internal flash files /batp0.bin and /batp1.bin retain source/channel, I2C address,
+warning, cutoff, recovery, protection enable, check interval and recovery delay.
+Record version 2 uses 36 bytes, sequence numbers and checksums. Each update
+writes only the alternate record, closes it, reopens it, and verifies exact
+contents before reporting OK. A torn write retains the previous valid record.
+A complete loss of power therefore needs no RAM, RTC retention or coin cell.
+This does not promise survival of filesystem formatting or destruction of both
+records. With no valid record, original CPU defaults are loaded.
+
+Version-1 32-byte records are validated and imported with CPU selected and their
+existing thresholds/timing unchanged. No write is required until a setting is
+changed. Older firmware does not understand version 2: do not downgrade and
+expect INA protection to remain enabled.
+
+Driver
+------
+A small Wire driver checks manufacturer/die IDs. It triggers fresh all-channel
+bus/shunt conversions, waits up to 50ms for ready, reads the selected bus voltage
+and restores the previous configuration. The 8mV LSB and signed register are
+handled explicitly; zero is a valid low voltage. Negative/out-of-range data,
+wrong identity, I2C error, timeout or failed configuration restore are faults.
+The main-task calls are serialized with existing environment telemetry. Reading
+the mask/enable register clears its ready flag and can clear latched alerts;
+this implementation assumes no separate consumer of latched INA alerts.
+TI reference: https://www.ti.com/lit/ds/symlink/ina3221.pdf
+
+Validation
+----------
+Host tests cover flash reload into a new instance, old-record migration,
+interrupted writes, source/channel/threshold validation, fresh INA conversion,
+all channels, missing/wrong sensor, conversion timeout, config restoration,
+recovery hold restart, timer wrap, USB not bypassing INA, runtime cutoff/reset,
+CPU-mode regression, CPU fallback on missing/failed INA, hotplug during
+recovery and cutoff confirmation, and startup callback/radio retries across
+board guards.
+These tests use stubs, not physical hardware.
+A complete PlatformIO build was attempted but could not progress beyond the
+nordicnrf52 platform installation in the execution environment. No cross-build,
+physical power-loss test or sleep-current measurement is claimed.

@@ -782,7 +782,7 @@ void CommonCLI::handleGetCmd(uint32_t sender_timestamp, char* command, char* rep
 #endif
   } else if (memcmp(config, "bootloader.ver", 14) == 0) {
   #ifdef NRF52_PLATFORM
-      char ver[32];
+      char ver[64];
       if (_board->getBootloaderVersion(ver, sizeof(ver))) {
           sprintf(reply, "> %s", ver);
       } else {

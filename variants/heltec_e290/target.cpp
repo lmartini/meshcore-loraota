@@ -15,7 +15,11 @@ WRAPPER_CLASS radio_driver(radio, board);
 ESP32RTCClock fallback_clock;
 AutoDiscoverRTCClock rtc_clock(fallback_clock);
 
+#ifdef E290_ROOM_ENVIRONMENT
+EnvironmentSensorManager sensors;
+#else
 SensorManager sensors;
+#endif
 
 #ifdef DISPLAY_CLASS
 DISPLAY_CLASS display(&board.periph_power);

@@ -31,6 +31,9 @@ void UITask::begin(NodePrefs* node_prefs, const char* build_date, const char* fi
   _auto_off = millis() + AUTO_OFF_MILLIS;
   _node_prefs = node_prefs;
   _display->turnOn();
+#ifdef XIAO_S3_EXPANSION_OLED
+  pinMode(PIN_USER_BTN, INPUT_PULLUP);
+#endif
 
   // strip off dash and commit hash by changing dash to null terminator
   // e.g: v1.2.3-abcdef -> v1.2.3

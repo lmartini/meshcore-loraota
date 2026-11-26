@@ -18,8 +18,15 @@
 #endif
 #define TELEM_BME680_SEALEVELPRESSURE_HPA (1013.25)
 #include <bsec.h>
+#ifdef NRF52_PLATFORM
 #include <Adafruit_LittleFS.h>
 #include <InternalFileSystem.h>
+using namespace Adafruit_LittleFS_Namespace;
+#elif defined(ESP32)
+#include <Preferences.h>
+#else
+#error "BSEC state persistence requires an NRF52 or ESP32 storage backend"
+#endif
 static const uint8_t bsec_config_iaq[] = {
 #include "config/generic_33v_3s_28d/bsec_iaq.txt" // 3.3v, LP, 28 day background calibration window
 };
@@ -269,7 +276,17 @@ static void query_bme680(uint8_t ch, uint8_t, CayenneLPP& lpp) {
 #endif
 
 #if ENV_INCLUDE_BME280
+// Bosch chip-ID register: BME280=0x60, BMP280=0x58, BME680=0x61.
+// Check before driver.begin() so the correct driver claims the address.
+static bool is_bme280_chip(TwoWire* wire, uint8_t addr) {
+  wire->beginTransmission(addr);
+  wire->write((uint8_t)0xD0);
+  if (wire->endTransmission(false) != 0) return false;
+  if (wire->requestFrom(addr, (uint8_t)1) != 1) return false;
+  return wire->read() == 0x60;
+}
 static uint8_t init_bme280(TwoWire* wire, uint8_t addr) {
+  if (!is_bme280_chip(wire, addr)) return 0;
   if (!BME280.begin(addr, wire)) return 0;
   BME280.setSampling(Adafruit_BME280::MODE_FORCED,
                      Adafruit_BME280::SAMPLING_X1,
@@ -339,6 +356,41 @@ static uint8_t init_lps22hb(TwoWire*, uint8_t) {
 static void query_lps22hb(uint8_t ch, uint8_t, CayenneLPP& lpp) {
   lpp.addTemperature(ch, LPS22HB.readTemperature());
   lpp.addBarometricPressure(ch, LPS22HB.readPressure() * 10); // convert kPa to hPa
+}
+#endif
+
+
+#if defined(RAK_SENSOR_IO_AUTO_INA) && ENV_INCLUDE_INA3221 && ENV_INCLUDE_INA219
+// Non-destructive 16-bit big-endian register read. INA3221 identity registers
+// FE=0x5449 (Texas Instruments), FF=0x3220 (INA3221 die ID).
+static bool readInaRegister(TwoWire* wire, uint8_t addr,
+                            uint8_t reg, uint16_t& value) {
+  wire->beginTransmission(addr);
+  wire->write(reg);
+  if (wire->endTransmission(false) != 0) return false;
+  if (wire->requestFrom(addr, (uint8_t)2) != 2) return false;
+  value = (uint16_t)((uint16_t)wire->read() << 8) | (uint8_t)wire->read();
+  return true;
+}
+static bool isIna3221(TwoWire* wire, uint8_t addr) {
+  uint16_t manufacturer = 0, die = 0;
+  return readInaRegister(wire, addr, 0xFE, manufacturer) &&
+         readInaRegister(wire, addr, 0xFF, die) &&
+         manufacturer == 0x5449 && die == 0x3220;
+}
+// INA219 has no documented unique chip ID. Check its configuration register
+// and bus-voltage register, then let the official driver initialize it.
+// This is a *plausibility check*, NOT cryptographic or definitive identity.
+static bool looksLikeIna219(TwoWire* wire, uint8_t addr) {
+  uint16_t config = 0, bus = 0;
+  if (!readInaRegister(wire, addr, 0x00, config) ||
+      !readInaRegister(wire, addr, 0x02, bus)) return false;
+  // INA219 CONFIG reserved bits 15..14 must read zero; MODE=0
+  // is powered down, not a usable live monitor.
+  return (config & 0xC000u) == 0 && (config & 0x0007u) != 0;
+}
+static void queryReservedPowerChannel(uint8_t, uint8_t, CayenneLPP&) {
+  // CH2..CH4 are reserved, but absent channels emit no LPP fields.
 }
 #endif
 
@@ -477,27 +529,68 @@ static void query_rak12035(uint8_t ch, uint8_t sub_ch, CayenneLPP& lpp) {
 
 #if ENV_INCLUDE_BME680_BSEC
 static void bsec_load_state() {
+  uint8_t state[BSEC_MAX_STATE_BLOB_SIZE] = {};
+  size_t count = 0;
+#ifdef NRF52_PLATFORM
   using namespace Adafruit_LittleFS_Namespace;
   File f = InternalFS.open(BSEC_STATE_FILE, FILE_O_READ);
   if (!f) return;
-  uint8_t state[BSEC_MAX_STATE_BLOB_SIZE];
-  f.read(state, BSEC_MAX_STATE_BLOB_SIZE);
+  if (f.size() == sizeof(state)) count = f.read(state, sizeof(state));
   f.close();
+#elif defined(ESP32)
+  Preferences prefs;
+  if (!prefs.begin("mesh-bsec", true)) return;
+  if (prefs.getBytesLength("state") == sizeof(state))
+    count = prefs.getBytes("state", state, sizeof(state));
+  prefs.end();
+#endif
+  if (count != sizeof(state)) {
+    MESH_DEBUG_PRINTLN("BSEC: ignoring incomplete or incompatible saved state");
+    return;
+  }
   bsec_iaq.setState(state);
+  MESH_DEBUG_PRINTLN("BSEC: loaded state, status=%d", (int)bsec_iaq.bsecStatus);
 }
 
-static void bsec_save_state() {
-  using namespace Adafruit_LittleFS_Namespace;
-  uint8_t state[BSEC_MAX_STATE_BLOB_SIZE];
+static bool bsec_save_state() {
+  uint8_t state[BSEC_MAX_STATE_BLOB_SIZE] = {};
   bsec_iaq.getState(state);
+  if (bsec_iaq.bsecStatus != BSEC_OK) return false;
+  size_t count = 0;
+#ifdef NRF52_PLATFORM
+  using namespace Adafruit_LittleFS_Namespace;
   InternalFS.remove(BSEC_STATE_FILE);
   File f = InternalFS.open(BSEC_STATE_FILE, FILE_O_WRITE);
-  if (!f) return;
-  f.write(state, BSEC_MAX_STATE_BLOB_SIZE);
+  if (!f) return false;
+  count = f.write(state, sizeof(state));
   f.close();
+#elif defined(ESP32)
+  Preferences prefs;
+  if (!prefs.begin("mesh-bsec", false)) return false;
+  count = prefs.putBytes("state", state, sizeof(state));
+  prefs.end();
+#endif
+  const bool saved = count == sizeof(state);
+  MESH_DEBUG_PRINTLN("BSEC: state save %s", saved ? "OK" : "failed");
+  return saved;
 }
 
+// The BME680 uses chip ID 0x61 at register 0xD0 (BME280 uses 0x60).
+// Do not start BSEC on a BME280 or an unrelated I2C device.
+#if defined(RAK_SENSOR_IO_BOSCH_AUTODETECT)
+static bool is_bme680_chip(TwoWire* wire, uint8_t addr) {
+  wire->beginTransmission(addr);
+  wire->write((uint8_t)0xD0);
+  if (wire->endTransmission(false) != 0) return false;
+  if (wire->requestFrom(addr, (uint8_t)1) != 1) return false;
+  return (uint8_t)wire->read() == 0x61;
+}
+#endif
+
 static uint8_t init_bme680_bsec(TwoWire* wire, uint8_t addr) {
+#if defined(RAK_SENSOR_IO_BOSCH_AUTODETECT)
+  if (!is_bme680_chip(wire, addr)) return 0;
+#endif
   bsec_iaq.begin(addr, *wire);
   if (bsec_iaq.bsecStatus != BSEC_OK) return 0;
 
@@ -556,6 +649,10 @@ struct SensorDef {
 #define TELEM_BOSCH_ALT_ADDR(addr) ((uint8_t)((addr) == 0x76 ? 0x77 : 0x76))
 
 static const SensorDef SENSOR_TABLE[] = {
+#if ENV_INCLUDE_INA3221 && defined(RAK_SENSOR_IO_INA_FIRST) && !defined(RAK_SENSOR_IO_AUTO_INA)
+  // Reserve CH2-CH4 for INA3221 before any optional environmental sensors.
+  { TELEM_INA3221_ADDRESS, "INA3221", init_ina3221, query_ina3221 },
+#endif
 #if ENV_INCLUDE_AHTX0
   { TELEM_AHTX_ADDRESS,    "AHT10/AHT20", init_ahtx0,    query_ahtx0    },
 #endif
@@ -584,10 +681,10 @@ static const SensorDef SENSOR_TABLE[] = {
 #if ENV_INCLUDE_LPS22HB
   { 0x5C,                  "LPS22HB",      init_lps22hb,  query_lps22hb  },
 #endif
-#if ENV_INCLUDE_INA3221
+#if ENV_INCLUDE_INA3221 && !defined(RAK_SENSOR_IO_INA_FIRST) && !defined(RAK_SENSOR_IO_AUTO_INA)
   { TELEM_INA3221_ADDRESS, "INA3221",      init_ina3221,  query_ina3221  },
 #endif
-#if ENV_INCLUDE_INA219
+#if ENV_INCLUDE_INA219 && !defined(RAK_SENSOR_IO_AUTO_INA)
   { TELEM_INA219_ADDRESS,  "INA219",       init_ina219,   query_ina219   },
 #endif
 #if ENV_INCLUDE_INA260
@@ -623,6 +720,13 @@ static const size_t SENSOR_TABLE_SIZE = (sizeof(SENSOR_TABLE) / sizeof(SENSOR_TA
 // ============================================================
 
 bool EnvironmentSensorManager::begin() {
+#if defined(RAK_4631) && defined(RAK_SENSOR_IO_BME_FIX)
+  // WB_IO2 drives the WisBlock shared 3V3_S sensor/module power rail.
+  // Set the GPIO latch before enabling output, avoiding a LOW glitch.
+  digitalWrite(WB_IO2, HIGH);
+  pinMode(WB_IO2, OUTPUT);
+  delay(50);  // allow the BME280 to complete its power-on reset
+#endif
   #if ENV_INCLUDE_GPS
   #ifdef RAK_WISBLOCK_GPS
   rakGPSInit();
@@ -642,12 +746,58 @@ bool EnvironmentSensorManager::begin() {
   MESH_DEBUG_PRINTLN("Second I2C initialized on pins SDA: %d SCL: %d", ENV_PIN_SDA, ENV_PIN_SCL);
   #endif
 
+#if defined(RAK_4631) && defined(RAK_SENSOR_IO_BME_FIX)
+  // Reassert the supply after GPS detection, since the stock GPS probe can
+  // otherwise leave IO2 released or stop a GPS attached to that rail.
+  digitalWrite(WB_IO2, HIGH);
+  pinMode(WB_IO2, OUTPUT);
+  delay(50);
+#endif
   // Scan the I2C bus before touching any sensor library.
   bool detected[128] = {};
   scanI2CBus(TELEM_WIRE, detected);
 
   // Walk the sensor table and initialize only detected devices.
   _active_sensor_count = 0;
+
+#if defined(RAK_SENSOR_IO_AUTO_INA) && ENV_INCLUDE_INA3221 && ENV_INCLUDE_INA219
+  _power_monitor_type = 0;
+  _power_monitor_channels = 0;
+  // INA3221 first: its manufacturer/die IDs are unambiguous. INA219 has
+  // no such ID; only consider it after INA3221 was ruled out.
+  const uint8_t ina3221Addr = TELEM_INA3221_ADDRESS;
+  const uint8_t ina219Addr = TELEM_INA219_ADDRESS;
+  bool seen3221 = detected[ina3221Addr] &&
+                  isIna3221(TELEM_WIRE, ina3221Addr);
+  if (seen3221) {
+    uint8_t count = init_ina3221(TELEM_WIRE, ina3221Addr);
+    if (count > 0) {
+      if (count > 3) count = 3;
+      _power_monitor_type = 2;
+      _power_monitor_channels = count;
+      detected[ina3221Addr] = false;
+      for (uint8_t sub = 0; sub < count; ++sub)
+        _active_sensors[_active_sensor_count++] = { query_ina3221, sub };
+    }
+    // A positively identified INA3221 that fails init is NOT an INA219.
+  }
+  if (!seen3221 && detected[ina219Addr] &&
+      looksLikeIna219(TELEM_WIRE, ina219Addr)) {
+    if (init_ina219(TELEM_WIRE, ina219Addr) > 0) {
+      _power_monitor_type = 1;
+      _power_monitor_channels = 1;
+      detected[ina219Addr] = false;
+      _active_sensors[_active_sensor_count++] = { query_ina219, 0 };
+    }
+  }
+  // Hold CH2..CH4 for the power monitor family, even when an INA219 has
+  // only one channel or neither monitor is installed. Optional BME280
+  // therefore remains at CH5 unless another sensor has higher priority.
+  while (_active_sensor_count < 3)
+    _active_sensors[_active_sensor_count++] = { queryReservedPowerChannel, 0 };
+  MESH_DEBUG_PRINTLN("Power monitor: %s, %u channels",
+                     getPowerMonitorName(), _power_monitor_channels);
+#endif
   for (size_t i = 0; i < SENSOR_TABLE_SIZE && _active_sensor_count < MAX_ACTIVE_SENSORS; i++) {
     const SensorDef& def = SENSOR_TABLE[i];
     // One static driver instance per type: an alternate address is a fallback, not a second device.
@@ -808,8 +958,8 @@ void EnvironmentSensorManager::rakGPSInit(){
   //search for the correct IO standby pin depending on socket used
   if(gpsIsAwake(WB_IO2)){
   }
-  else if(gpsIsAwake(WB_IO4)){
-  }
+  //  else if(gpsIsAwake(WB_IO4)){
+  //  }
   else if(gpsIsAwake(WB_IO5)){
   }
   else{
@@ -827,6 +977,12 @@ void EnvironmentSensorManager::rakGPSInit(){
 }
 
 bool EnvironmentSensorManager::gpsIsAwake(uint8_t ioPin){
+#if defined(RAK_SENSOR_IO_RELAY_PIN_WB_IO4)
+  // RAK13001 owns WB_IO4. Never drive or reconfigure it while probing GPS.
+  // Keep probing enabled on the other supported GPS pins.
+  if (ioPin == WB_IO4) return false;
+#endif
+
 
   #if defined(ETHERNET_ENABLED) && defined(RAK_BOARD)
     if (ioPin == WB_IO2) {
@@ -836,11 +992,21 @@ bool EnvironmentSensorManager::gpsIsAwake(uint8_t ioPin){
   #endif
 
   #ifndef RAK_3401
-  //set initial waking state
+#if defined(RAK_SENSOR_IO_BME_FIX)
+  // IO2 is a SHARED POWER ENABLE, not a disposable GPS reset pin.
+  // Do not cycle 3V3_S while probing GPS; it powers BME280 and INA modules.
+  if (ioPin != WB_IO2) {
+    pinMode(ioPin, OUTPUT);
+    digitalWrite(ioPin, LOW);
+    delay(10);
+    digitalWrite(ioPin, HIGH);
+  }
+#else
   pinMode(ioPin,OUTPUT);
   digitalWrite(ioPin,LOW);
   delay(500);
   digitalWrite(ioPin,HIGH);
+#endif
   #endif
 
   // give gps time to power up
@@ -880,7 +1046,9 @@ bool EnvironmentSensorManager::gpsIsAwake(uint8_t ioPin){
   }
 
   #ifndef RAK_3401
+#if !defined(RAK_SENSOR_IO_BME_FIX)
   pinMode(ioPin, INPUT);
+#endif
   #endif
   MESH_DEBUG_PRINTLN("GPS did not init with this IO pin... try the next");
   return false;
@@ -909,8 +1077,17 @@ void EnvironmentSensorManager::stop_gps() {
   gps_active = false;
   #ifdef RAK_WISBLOCK_GPS
     #ifndef RAK_3401 // rak3401 shouldn't turn off WB_IO2 as it powers the PA
+#if defined(RAK_SENSOR_IO_BME_FIX)
+    // GPS on SLOT_A can share IO2 with the sensor power switch.
+    // Logical GPS disable must not remove power from other WisBlock modules.
+    if (gpsResetPin != WB_IO2) {
+      pinMode(gpsResetPin, OUTPUT);
+      digitalWrite(gpsResetPin, LOW);
+    }
+#else
     pinMode(gpsResetPin, OUTPUT);
     digitalWrite(gpsResetPin, LOW);
+#endif
     #endif
     return;
   #endif
@@ -966,13 +1143,18 @@ void EnvironmentSensorManager::loop() {
     bsec_data_ready   = true;
 
     if (bsec_accuracy == 3) {
-      if (!bsec_first_save_done) {
-        bsec_save_state();
-        bsec_last_save_ms = millis();
-        bsec_first_save_done = true;
-      } else if ((millis() - bsec_last_save_ms) >= BSEC_SAVE_INTERVAL_MS) {
-        bsec_save_state();
-        bsec_last_save_ms = millis();
+      static bool save_attempted = false;
+      static uint32_t last_attempt_ms = 0;
+      const uint32_t now = millis();
+      const bool due = !bsec_first_save_done ||
+          uint32_t(now - bsec_last_save_ms) >= BSEC_SAVE_INTERVAL_MS;
+      if (due && (!save_attempted || uint32_t(now - last_attempt_ms) >= 60000UL)) {
+        save_attempted = true;
+        last_attempt_ms = now;
+        if (bsec_save_state()) {
+          bsec_last_save_ms = now;
+          bsec_first_save_done = true;
+        }
       }
     }
   }

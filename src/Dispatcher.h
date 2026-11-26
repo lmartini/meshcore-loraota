@@ -175,6 +175,8 @@ protected:
 public:
   void begin();
   void loop();
+  // Radio ownership may change only after the active TX and queue drain.
+  bool radioQuiescent() const { return outbound == nullptr && _mgr->getOutboundTotal() == 0; }
 
   Packet* obtainNewPacket();
   void releasePacket(Packet* packet);

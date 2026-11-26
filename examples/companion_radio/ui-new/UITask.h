@@ -31,7 +31,10 @@
 #endif
 
 #if UI_DISCOVER_SCREEN
-  #ifdef UI_RECENT_LIST_SIZE
+  // This header is read before UITask.cpp defines its recent-list default.
+  #ifdef Vision_Master_E290
+    #define DISCOVERED_NODES_TABLE_SIZE 8
+  #elif defined(UI_RECENT_LIST_SIZE)
     #define DISCOVERED_NODES_TABLE_SIZE UI_RECENT_LIST_SIZE
   #else
     #define DISCOVERED_NODES_TABLE_SIZE 4

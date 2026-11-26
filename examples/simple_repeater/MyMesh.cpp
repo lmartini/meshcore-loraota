@@ -1,5 +1,13 @@
 #include "MyMesh.h"
+#include <helpers/XiaoGroveRelay.h>
+#if defined(RUNTIME_BATTERY_PROTECTION) && defined(NRF52_POWER_MANAGEMENT) && !defined(ETHERNET_ENABLED)
+#include <helpers/RuntimeBatteryGuard.h>
+extern RuntimeBatteryGuard battery_guard;
+#endif
 #include <algorithm>
+#ifdef MESHCORE_LORA_OTA
+#include <helpers/LoRaOTA.h>
+#endif
 
 /* ------------------------------ Config -------------------------------- */
 
@@ -503,6 +511,9 @@ void MyMesh::logRx(mesh::Packet *pkt, int len, float score) {
 }
 
 void MyMesh::logTx(mesh::Packet *pkt, int len) {
+#ifdef MESHCORE_LORA_OTA
+  board_lora_ota::replyTxComplete(pkt, true);
+#endif
 #ifdef WITH_BRIDGE
   if (_prefs.bridge_pkt_src == 0) {
     bridge.sendPacket(pkt);
@@ -528,6 +539,9 @@ void MyMesh::logTx(mesh::Packet *pkt, int len) {
 }
 
 void MyMesh::logTxFail(mesh::Packet *pkt, int len) {
+#ifdef MESHCORE_LORA_OTA
+  board_lora_ota::replyTxComplete(pkt, false);
+#endif
   if (_logging) {
     File f = openAppend(PACKET_LOG_FILE);
     if (f) {
@@ -570,6 +584,9 @@ mesh::DispatcherAction MyMesh::onRecvPacket(mesh::Packet* pkt) {
 
 void MyMesh::onAnonDataRecv(mesh::Packet *packet, const uint8_t *secret, const mesh::Identity &sender,
                             uint8_t *data, size_t len) {
+#ifdef RCLI
+  if (len < 4) return;
+#endif
   if (packet->getPayloadType() == PAYLOAD_TYPE_ANON_REQ) { // received an initial request by a possible admin
                                                            // client (unknown at this stage)
     uint32_t timestamp;
@@ -592,6 +609,10 @@ void MyMesh::onAnonDataRecv(mesh::Packet *packet, const uint8_t *secret, const m
     }
 
     if (reply_len == 0) return;   // invalid request
+#ifdef RCLI
+    if (data[4] == 0 || data[4] >= ' ')
+      reply_len = _rcli.login(*this, sender, data, len, 4, reply_data, reply_len);
+#endif
 
     // a DIRECT login can reply via the stored out_path, as onPeerDataRecv() does for REQ
     ClientInfo* client = acl.getClient(sender.pub_key, PUB_KEY_SIZE);
@@ -668,6 +689,9 @@ void MyMesh::onPeerDataRecv(mesh::Packet *packet, uint8_t type, int sender_idx, 
     return;
   }
   ClientInfo* client = acl.getClientByIdx(i);
+#ifdef RCLI
+  if (_rcli.handle(*this, client, packet, type, data, len, millis())) return;
+#endif
 
   if (type == PAYLOAD_TYPE_REQ) { // request (from a Known admin client!)
     uint32_t timestamp;
@@ -733,12 +757,21 @@ void MyMesh::onPeerDataRecv(mesh::Packet *packet, uint8_t type, int sender_idx, 
       uint8_t temp[166];
       char *command = (char *)&data[5];
       char *reply = (char *)&temp[5];
+#ifdef MESHCORE_LORA_OTA
+      const bool ota_was_pending = board_lora_ota::isPending();
+#endif
       if (is_retry) {
         *reply = 0;
       } else {
-        handleCommand(sender_timestamp, command, reply);
+        handleCommand(sender_timestamp, command, reply, client);
       }
+#ifdef MESHCORE_LORA_OTA
+      const bool ota_reply = !ota_was_pending && board_lora_ota::isPending();
+#endif
       int text_len = strlen(reply);
+#ifdef MESHCORE_LORA_OTA
+      if (ota_reply && text_len == 0) board_lora_ota::waitForReply(nullptr);
+#endif
       if (text_len > 0) {
         uint32_t timestamp = getRTCClock()->getCurrentTimeUnique();
         if (timestamp == sender_timestamp) {
@@ -749,6 +782,9 @@ void MyMesh::onPeerDataRecv(mesh::Packet *packet, uint8_t type, int sender_idx, 
         temp[4] = (TXT_TYPE_CLI_DATA << 2); // NOTE: legacy was: TXT_TYPE_PLAIN
 
         auto reply = createDatagram(PAYLOAD_TYPE_TXT_MSG, client->id, secret, temp, 5 + text_len);
+#ifdef MESHCORE_LORA_OTA
+        if (ota_reply) board_lora_ota::waitForReply(reply);
+#endif
         if (reply) {
           if (client->out_path_len == OUT_PATH_UNKNOWN) {
             sendFloodReply(reply, CLI_REPLY_DELAY_MILLIS, packet->getPathHashSize());
@@ -779,6 +815,13 @@ bool MyMesh::onPeerPathRecv(mesh::Packet *packet, int sender_idx, const uint8_t 
     MESH_DEBUG_PRINTLN("onPeerPathRecv: invalid peer idx: %d", i);
   }
 
+#ifdef RCLI
+  if (extra_type == PAYLOAD_TYPE_ACK && extra_len >= 4) {
+    uint32_t ack;
+    memcpy(&ack, extra, 4);
+    _rcli.ack(ack);
+  }
+#endif
   // NOTE: no reciprocal path send!!
   return false;
 }
@@ -1195,7 +1238,8 @@ void MyMesh::clearStats() {
   ((SimpleMeshTables *)getTables())->resetStats();
 }
 
-void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply) {
+void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply, ClientInfo* from) {
+
   if (region_load_active) {
     if (StrHelper::isBlank(command)) {  // empty/blank line, signal to terminate 'load' operation
       region_map = temp_map;  // copy over the temp instance as new current map
@@ -1237,6 +1281,30 @@ void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply
     reply += 3;
     command += 3;
   }
+
+#if defined(RUNTIME_BATTERY_PROTECTION) && defined(NRF52_POWER_MANAGEMENT) && !defined(ETHERNET_ENABLED)
+  if (!strncmp(command, "battery", 7) &&
+      (!command[7] || command[7] == '.' || command[7] == ' ')) {
+    if (from && !from->isAdmin()) {
+      strcpy(reply, "ERR admin only");
+      return;
+    }
+    if (battery_guard.handleCommand(command, reply)) return;
+  }
+#endif
+  if (strcmp(command, "rcli status") == 0) {
+#ifdef RCLI
+    _rcli.status(from ? from->id.pub_key : nullptr, millis(), reply, 128);
+#else
+    (void)from;
+    strcpy(reply, "RCLI disabled (not compiled in)");
+#endif
+    return;
+  }
+
+#if defined(SEEED_XIAO_S3) && defined(XIAO_S3_GROVE_RELAY)
+  if (xiao_grove_relay::handleCommand(command, reply, 160)) return;
+#endif
 
   // handle ACL related commands
   if (memcmp(command, "setperm ", 8) == 0) {   // format:  setperm {pubkey-hex} {permissions-int8}
@@ -1281,7 +1349,32 @@ void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply
       sendNodeDiscoverReq();
       strcpy(reply, "OK - Discover sent");
     }
-  } else{
+   }
+#if defined(RAK_4631) && !defined(RAK_3401)
+  // RAK4631 optoisolator code
+    else if (strcmp(command, "relay on") == 0) {
+    digitalWrite(WB_IO4, HIGH);
+    strcpy(reply, "OK relay=on");
+   } else if (strcmp(command, "relay off") == 0) {
+    digitalWrite(WB_IO4, LOW);
+    strcpy(reply, "OK relay=off");
+   } else if (strcmp(command, "relay status") == 0) {
+    strcpy(reply, digitalRead(WB_IO4) ? "relay=on" : "relay=off");
+   } else if (strcmp(command, "get io") == 0) {
+    bool relay = digitalRead(WB_IO4) == HIGH;
+    bool input = digitalRead(WB_SW1) == LOW;
+    // Compact response for MeshCore CLI
+    sprintf(reply, "relay=%d input=%d", relay, input);
+   } else if (strcmp(command, "relay diag") == 0) {
+    snprintf(reply, 160,
+      "pwrdir=%lu pwrout=%lu dir=%lu out=%lu",
+      (unsigned long)((NRF_P1->DIR >> 2) & 1),
+      (unsigned long)((NRF_P1->OUT >> 2) & 1),
+      (unsigned long)((NRF_P0->DIR >> 4) & 1),
+      (unsigned long)((NRF_P0->OUT >> 4) & 1));
+  }
+#endif
+    else{
     _cli.handleCommand(sender_timestamp, command, reply);  // common CLI commands
   }
 }
@@ -1292,6 +1385,9 @@ void MyMesh::loop() {
 #endif
 
   mesh::Mesh::loop();
+#ifdef RCLI
+  _rcli.loop(*this, millis());
+#endif
 
   if (next_flood_advert && millisHasNowPassed(next_flood_advert)) {
     mesh::Packet *pkt = createSelfAdvert();
@@ -1338,3 +1434,9 @@ bool MyMesh::hasPendingWork() const {
 #endif
   return _mgr->getOutboundTotal() > 0;
 }
+
+#ifdef RCLI
+void MyMesh::onAckRecv(mesh::Packet* packet, uint32_t ack_crc) {
+  if (_rcli.ack(ack_crc)) packet->markDoNotRetransmit();
+}
+#endif

@@ -12,6 +12,20 @@ class CustomSX1262 : public SX1262 {
   public:
     CustomSX1262(Module *mod) : SX1262(mod) { }
 
+  #ifdef HELTEC_E290_2W
+    // E22-900M33S external PA: never apply the stock E290's 22 dBm drive.
+    // Covers begin(), beginFSK(), and virtual calls via the MeshCore wrapper,
+    // including power settings saved by previously installed firmware.
+    int16_t setOutputPower(int8_t power) override {
+      return setOutputPower(power, false);
+    }
+    int16_t setOutputPower(int8_t power, bool /* optimize */) {
+      const int8_t drive = power > 8 ? 8 : (power < -9 ? -9 : power);
+      // Use the standard SX1262 PA settings behind Ebyte's power curve.
+      return SX1262::setOutputPower(drive, false);
+    }
+  #endif
+
   #ifdef RP2040_PLATFORM
     bool std_init(SPIClassRP2040* spi = NULL)
   #else

@@ -49,6 +49,12 @@ void SerialBLEInterface::onSecured(uint16_t connection_handle) {
   if (instance) {
     if (instance->isValidConnection(connection_handle, true)) {
       instance->_isDeviceConnected = true;
+#ifdef MESHCORE_NRF_CLI_OTA
+      // Each CLI command is one complete Nordic-UART write.
+      if (auto* connection = Bluefruit.Connection(connection_handle)) {
+        connection->requestMtuExchange(247);
+      }
+#endif
       
       // Connection interval units: 1.25ms, supervision timeout units: 10ms
       // Apple: "The product will not read or use the parameters in the Peripheral Preferred Connection Parameters characteristic."

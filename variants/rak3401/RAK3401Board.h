@@ -12,13 +12,16 @@
 #define WB_IO2 PIN_3V3_EN
 
 class RAK3401Board : public NRF52BoardDCDC {
+  void beginImpl(bool defer_radio);
 protected:
 #ifdef NRF52_POWER_MANAGEMENT
   void initiateShutdown(uint8_t reason) override;
 #endif
 public:
   RAK3401Board() : NRF52Board("RAK3401_OTA") {}
-  void begin();
+  void begin() override;
+  void beginForRadioStartup();
+  void setRadioStartupPower(bool enabled);
 
   #define BATTERY_SAMPLES 8
 

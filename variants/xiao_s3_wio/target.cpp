@@ -18,7 +18,12 @@ EnvironmentSensorManager sensors;
 
 #ifdef DISPLAY_CLASS
   DISPLAY_CLASS display;
+#ifdef XIAO_S3_EXPANSION_OLED
+  // Expansion USER is active-low on D1; do not use GPIO21 as OLED reset.
+  MomentaryButton user_btn(PIN_USER_BTN, 1000, true, true);
+#else
   MomentaryButton user_btn(PIN_USER_BTN, 1000, true);
+#endif
 #endif
 
 bool radio_init() {

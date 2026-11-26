@@ -81,7 +81,12 @@
 #define BUTTON_PIN              PIN_BUTTON1
 #define PIN_USER_BTN            BUTTON_PIN
 
+#ifdef MESHCORE_NRF_CLI_OTA
+// Elecrow M1 datasheet: Function/FK = P1.07 (39); Page/TK = P1.10 (42).
+#define PIN_BUTTON2             (39)
+#else
 #define PIN_BUTTON2             (11)
+#endif
 #define BUTTON_PIN2             PIN_BUTTON2
 
 #define EXTERNAL_FLASH_DEVICES MX25R1635F

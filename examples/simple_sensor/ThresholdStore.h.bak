@@ -1,0 +1,149 @@
+#pragma once
+
+// Persistent voltage threshold settings for MeshCore v1.18.0 RAK4631 Simple Sensor.
+// Include AFTER SensorMesh.h, which defines FILESYSTEM and File.
+// Normal reboot retains /thresh0.bin and /thresh1.bin in InternalFS.
+
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+class ThresholdStore {
+public:
+  // INA3221 physical inputs 1..3 map to MeshCore telemetry CH2..CH4.
+  static constexpr int COUNT = 3;
+
+  bool begin(FILESYSTEM* fs) {
+    fs_ = fs;
+    active_slot_ = -1;
+    Config a{}, b{};
+    bool va = readSlot(0, a);
+    bool vb = readSlot(1, b);
+    if (va && vb) {
+      active_slot_ = ((int32_t)(b.sequence - a.sequence) > 0) ? 1 : 0;
+      cfg_ = (active_slot_ == 1) ? b : a;
+      return true;
+    }
+    if (va || vb) {
+      active_slot_ = vb ? 1 : 0;
+      cfg_ = vb ? b : a;
+      return true;
+    }
+    defaults(cfg_); // Nothing valid stored yet: all alarm channels disabled.
+    return false;
+  }
+
+  bool enabled(int i) const { return validIndex(i) && cfg_.enabled[i] != 0; }
+  float lowVolts(int i) const { return validIndex(i) ? cfg_.low_mV[i] / 1000.0f : 0; }
+  float clearVolts(int i) const { return validIndex(i) ? cfg_.clear_mV[i] / 1000.0f : 0; }
+
+  bool setLimits(int i, uint16_t low_mV, uint16_t clear_mV) {
+    if (!validIndex(i) || low_mV >= clear_mV || clear_mV > 26000) return false;
+    Config next = cfg_;
+    next.low_mV[i] = low_mV;
+    next.clear_mV[i] = clear_mV;
+    return save(next);
+  }
+
+  bool setEnabled(int i, bool value) {
+    if (!validIndex(i)) return false;
+    Config next = cfg_;
+    next.enabled[i] = value ? 1 : 0;
+    return save(next);
+  }
+
+  bool reset() {
+    Config next{};
+    defaults(next);
+    return save(next);
+  }
+
+private:
+  struct Config {
+    uint32_t magic;
+    uint16_t version;
+    uint16_t reserved;
+    uint32_t sequence;
+    uint16_t low_mV[COUNT];
+    uint16_t clear_mV[COUNT];
+    uint8_t enabled[COUNT];
+    uint8_t reserved2;
+    uint32_t checksum;
+  };
+  static_assert(sizeof(Config) == 32, "Unexpected threshold config layout");
+
+  static constexpr uint32_t MAGIC = 0x54485231UL; // "THR1"
+  static constexpr uint16_t VERSION = 1;
+  FILESYSTEM* fs_ = nullptr;
+  Config cfg_{};
+  int active_slot_ = -1;
+
+  static bool validIndex(int i) { return i >= 0 && i < COUNT; }
+  static const char* path(int slot) { return slot ? "/thresh1.bin" : "/thresh0.bin"; }
+
+  static uint32_t checksum(const Config& c) {
+    // FNV-1a over all preceding bytes, including version, limits and sequence.
+    const uint8_t* p = reinterpret_cast<const uint8_t*>(&c);
+    uint32_t h = 2166136261UL;
+    for (size_t i = 0; i < offsetof(Config, checksum); ++i) {
+      h = (h ^ p[i]) * 16777619UL;
+    }
+    return h;
+  }
+
+  static void defaults(Config& c) {
+    memset(&c, 0, sizeof(c));
+    c.magic = MAGIC;
+    c.version = VERSION;
+    c.low_mV[0] = 11500; c.clear_mV[0] = 12000;
+    c.low_mV[1] =  4700; c.clear_mV[1] =  5000;
+    c.low_mV[2] = 22000; c.clear_mV[2] = 23000;
+    // enabled[] remains all zero until explicitly enabled.
+    c.checksum = checksum(c);
+  }
+
+  static bool validate(const Config& c) {
+    if (c.magic != MAGIC || c.version != VERSION ||
+        c.checksum != checksum(c)) return false;
+    for (int i = 0; i < COUNT; ++i) {
+      if (c.enabled[i] > 1 || c.low_mV[i] >= c.clear_mV[i] ||
+          c.clear_mV[i] > 26000) return false;
+    }
+    return true;
+  }
+
+  bool readSlot(int slot, Config& out) {
+    if (!fs_ || !fs_->exists(path(slot))) return false;
+    File f = fs_->open(path(slot), FILE_O_READ);
+    if (!f) return false;
+    bool ok = f.size() == sizeof(out) &&
+              f.read(&out, sizeof(out)) == (int)sizeof(out);
+    f.close();
+    return ok && validate(out);
+  }
+
+  bool save(Config next) {
+    if (!fs_) return false;
+    next.magic = MAGIC;
+    next.version = VERSION;
+    next.sequence = cfg_.sequence + 1;
+    next.checksum = checksum(next);
+
+    const int target = (active_slot_ == 0) ? 1 : 0;
+    const char* name = path(target);
+    if (fs_->exists(name) && !fs_->remove(name)) return false;
+    File f = fs_->open(name, FILE_O_WRITE);
+    if (!f) return false;
+    bool ok = f.write(reinterpret_cast<const uint8_t*>(&next), sizeof(next))
+                == sizeof(next);
+    f.close(); // commit LittleFS write
+    if (!ok) return false;
+
+    Config verified{};
+    if (!readSlot(target, verified) ||
+        memcmp(&verified, &next, sizeof(next)) != 0) return false;
+    cfg_ = next;
+    active_slot_ = target;
+    return true;
+  }
+};

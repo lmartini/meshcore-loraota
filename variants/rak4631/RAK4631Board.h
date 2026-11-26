@@ -9,6 +9,7 @@
 #define  ADC_MULTIPLIER   (3 * 1.73 * 1.187 * 1000)
 
 class RAK4631Board : public NRF52BoardDCDC {
+  void beginImpl(bool defer_radio);
 protected:
 #ifdef NRF52_POWER_MANAGEMENT
   void initiateShutdown(uint8_t reason) override;
@@ -16,7 +17,9 @@ protected:
 
 public:
   RAK4631Board() : NRF52Board("RAK4631_OTA") {}
-  void begin();
+  void begin() override;
+  void beginForRadioStartup();
+  void setRadioStartupPower(bool enabled);
 
   #define BATTERY_SAMPLES 8
 

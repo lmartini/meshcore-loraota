@@ -1,3 +1,7 @@
+#include "../ConnectionMode.h"
+#ifdef MESHCORE_LORA_OTA_COMPANION
+#include "../lora_ota/App.h"
+#endif
 #include "UITask.h"
 #include <helpers/TxtDataHelpers.h>
 #include "../MyMesh.h"
@@ -22,7 +26,11 @@
 
 // Used both for recent adverts and discovered nodes
 #ifndef UI_RECENT_LIST_SIZE
-  #define UI_RECENT_LIST_SIZE 4
+  #ifdef Vision_Master_E290
+    #define UI_RECENT_LIST_SIZE 8
+  #else
+    #define UI_RECENT_LIST_SIZE 4
+  #endif
 #endif
 
 #if UI_HAS_JOYSTICK || UI_HAS_ROTARY_INPUT
@@ -32,6 +40,17 @@
 #endif
 
 #include "icons.h"
+
+// E290 has a 296x128 canvas; other companions keep their compact layout.
+static int companionY(int compact, int e290) {
+#ifdef Vision_Master_E290
+  (void)compact;
+  return e290;
+#else
+  (void)e290;
+  return compact;
+#endif
+}
 
 class SplashScreen : public UIScreen {
   UITask* _task;
@@ -57,24 +76,24 @@ public:
     // meshcore logo
     display.setColor(UIColor::corp_blue);
     int logoWidth = 128;
-    display.drawXbm((display.width() - logoWidth) / 2, 3, meshcore_logo, logoWidth, 13);
+    display.drawXbm((display.width() - logoWidth) / 2, companionY(3, 14), meshcore_logo, logoWidth, 13);
 
     // meshcore website
     const char* website = "https://meshcore.io";
     display.setColor(UIColor::primary_txt);
     display.setTextSize(1);
     uint16_t websiteWidth = display.getTextWidth(website);
-    display.setCursor((display.width() - websiteWidth) / 2, 22);
+    display.setCursor((display.width() - websiteWidth) / 2, companionY(22, 43));
     display.print(website);
 
     // version info
     display.setColor(UIColor::primary_txt);
     display.setTextSize(1);
-    display.drawTextCentered(display.width()/2, 35, _version_info);
+    display.drawTextCentered(display.width()/2, companionY(35, 70), _version_info);
 
     display.setColor(UIColor::secondary_txt);
     display.setTextSize(1);
-    display.drawTextCentered(display.width()/2, 48, FIRMWARE_BUILD_DATE);
+    display.drawTextCentered(display.width()/2, companionY(48, 98), FIRMWARE_BUILD_DATE);
 
     return 1000;
   }
@@ -90,6 +109,9 @@ class HomeScreen : public UIScreen {
   enum HomePage {
     FIRST,
     RECENT,
+#ifdef MESHCORE_LORA_OTA_COMPANION
+    OTA_SENDER,
+#endif
     RADIO,
     BLUETOOTH,
     ADVERT,
@@ -281,6 +303,34 @@ public:
 
     if (_page == HomePage::FIRST) {
       display.setColor(UIColor::primary_txt);
+#if defined(Vision_Master_E290) && defined(ENABLE_WIFI_INTERFACE)
+      display.setTextSize(1);
+      snprintf(tmp, sizeof(tmp), "Unread messages: %d", _task->getMsgCount());
+      display.drawTextEllipsized(2, 22, display.width()-4, tmp);
+#ifdef MESHCORE_DUAL_TRANSPORT
+      if (!connection_mode::isWifi()) {
+        display.drawTextEllipsized(2, 38, display.width()-4, "Connection: BLE");
+        snprintf(tmp, sizeof(tmp), "Pairing PIN: %06lu", (unsigned long)the_mesh.getBLEPin());
+        display.drawTextEllipsized(2, 54, display.width()-4, tmp);
+        display.drawTextEllipsized(2, 70, display.width()-4,
+                                  _task->hasConnection() ? "Client: connected" : "Client: waiting");
+      } else {
+#endif
+      snprintf(tmp, sizeof(tmp), "WiFi: %s", WiFi.status() == WL_CONNECTED ? "connected" : "disconnected");
+      display.drawTextEllipsized(2, 38, display.width()-4, tmp);
+      snprintf(tmp, sizeof(tmp), "SSID: %s", WiFi.SSID().c_str());
+      display.drawTextEllipsized(2, 54, display.width()-4, tmp);
+      if (WiFi.status() == WL_CONNECTED) {
+        snprintf(tmp, sizeof(tmp), "IP: %s  Client: %s", WiFi.localIP().toString().c_str(),
+                 _task->hasConnection() ? "connected" : "waiting");
+      } else {
+        snprintf(tmp, sizeof(tmp), "IP: unavailable  Client: disconnected");
+      }
+      display.drawTextEllipsized(2, 70, display.width()-4, tmp);
+#ifdef MESHCORE_DUAL_TRANSPORT
+      }
+#endif
+#else
       #ifdef ENABLE_WIFI_INTERFACE
       // smaller unread message ui for wifi variants
       display.setTextSize(1);
@@ -328,11 +378,42 @@ public:
         display.drawTextCentered(display.width() / 2, 43, tmp);
         #endif
       }
+#endif // full-height E290 WiFi dashboard
+#ifdef MESHCORE_LORA_OTA_COMPANION
+      display.setTextSize(1);
+#if defined(THINKNODE_M1) && defined(MESHCORE_NRF_CLI_OTA)
+      display.drawTextEllipsized(2, 94, display.width()-4, companion_ota::notification());
+      display.drawTextCentered(display.width()/2, 112, "OTA: next to sender page");
+#elif defined(MESHCORE_WIO_L1_OTA)
+      // Keep the large pairing PIN unobstructed on the 64-pixel OLED.
+      if(the_mesh.getBLEPin()==0) display.drawTextCentered(display.width()/2, 56, "Hold MENU: OTA");
+#else
+      display.drawTextEllipsized(2, 94, display.width()-4, companion_ota::notification());
+      display.drawTextCentered(display.width()/2, 112, "Hold USER 2s: OTA sender");
+#endif
+    } else if (_page == HomePage::OTA_SENDER) {
+      display.setColor(UIColor::primary_txt);
+      display.setTextSize(1);
+#if defined(THINKNODE_M1) && defined(MESHCORE_NRF_CLI_OTA)
+      display.drawTextCentered(display.width()/2, 24, "LoRa OTA sender");
+      display.drawTextCentered(display.width()/2, 46, "Arm target via companion");
+      display.drawTextCentered(display.width()/2, 68, "Hold Page to enter");
+      display.drawTextCentered(display.width()/2, 90, "BLE / USB CLI available");
+#elif defined(MESHCORE_WIO_L1_OTA)
+      display.drawTextCentered(64, 20, "LoRa OTA sender");
+      display.drawTextCentered(64, 34, "Arm RAK via this node");
+      display.drawTextCentered(64, 48, "Press to enter");
+#else
+      display.drawTextCentered(display.width()/2, 30, "LoRa OTA sender");
+      display.drawTextCentered(display.width()/2, 53, "Send firmware to an armed RAK");
+      display.drawTextCentered(display.width()/2, 78, "Hold USER 2s or select this page");
+#endif
+#endif
     } else if (_page == HomePage::RECENT) {
       the_mesh.getRecentlyHeard(recent, UI_RECENT_LIST_SIZE);
       display.setColor(UIColor::primary_txt);
       int y = 20;
-      for (int i = 0; i < UI_RECENT_LIST_SIZE; i++, y += 11) {
+      for (int i = 0; i < UI_RECENT_LIST_SIZE; i++, y += companionY(11, 13)) {
         auto a = &recent[i];
         if (a->name[0] == 0) continue;  // empty slot
         int secs = _rtc->getCurrentTime() - a->recv_timestamp;
@@ -357,34 +438,46 @@ public:
       display.setColor(UIColor::primary_txt);
       display.setTextSize(1);
       // freq / sf
-      display.setCursor(0, 20);
+      display.setCursor(0, companionY(20, 24));
       sprintf(tmp, "FQ: %06.3f   SF: %d", _node_prefs->freq, _node_prefs->sf);
       display.print(tmp);
 
-      display.setCursor(0, 31);
+      display.setCursor(0, companionY(31, 49));
       sprintf(tmp, "BW: %03.2f     CR: %d", _node_prefs->bw, _node_prefs->cr);
       display.print(tmp);
 
       // tx power,  noise floor
-      display.setCursor(0, 42);
+      display.setCursor(0, companionY(42, 74));
       sprintf(tmp, "TX: %ddBm", _node_prefs->tx_power_dbm);
       display.print(tmp);
-      display.setCursor(0, 53);
+      display.setCursor(0, companionY(53, 99));
       sprintf(tmp, "Noise floor: %d", radio_driver.getNoiseFloor());
       display.print(tmp);
     } else if (_page == HomePage::BLUETOOTH) {
+#ifdef MESHCORE_DUAL_TRANSPORT
+      display.setColor(UIColor::primary_txt);
+      display.setTextSize(1);
+      display.drawTextCentered(display.width()/2, 26, "Companion connection");
+      display.drawTextCentered(display.width()/2, 46,
+                              connection_mode::isWifi() ? "Current: Wi-Fi" : "Current: BLE");
+      display.drawTextCentered(display.width()/2, 66,
+                              connection_mode::isWifi() ? "Switch to BLE and restart" : "Switch to Wi-Fi and restart");
+      display.drawTextCentered(display.width()/2, 88, "Hold BOOT 1s to switch");
+      display.drawTextCentered(display.width()/2, 108, "USB CLI remains available");
+#else
       display.setColor(UIColor::corp_blue);
-      display.drawXbm((display.width() - 32) / 2, 18,
+      display.drawXbm((display.width() - 32) / 2, companionY(18, 48),
           _task->isBluetoothEnabled() ? bluetooth_on : bluetooth_off,
           32, 32);
       display.setColor(UIColor::secondary_txt);
       display.setTextSize(1);
-      display.drawTextCentered(display.width() / 2, 64 - 11, "toggle: " PRESS_LABEL);
+      display.drawTextCentered(display.width() / 2, companionY(64 - 11, display.height()-14), "toggle: " PRESS_LABEL);
+#endif
     } else if (_page == HomePage::ADVERT) {
       display.setColor(UIColor::corp_blue);
-      display.drawXbm((display.width() - 32) / 2, 18, advert_icon, 32, 32);
+      display.drawXbm((display.width() - 32) / 2, companionY(18, 48), advert_icon, 32, 32);
       display.setColor(UIColor::secondary_txt);
-      display.drawTextCentered(display.width() / 2, 64 - 11, "advert: " PRESS_LABEL);
+      display.drawTextCentered(display.width() / 2, companionY(64 - 11, display.height()-14), "advert: " PRESS_LABEL);
 #if ENV_INCLUDE_GPS == 1
     } else if (_page == HomePage::GPS) {
       LocationProvider* nmea = sensors.getLocationProvider();
@@ -404,33 +497,33 @@ public:
       display.setColor(UIColor::primary_txt);
       display.drawTextLeftAlign(0, y, buf);
       if (nmea == NULL) {
-        y = y + 12;
+        y = y + companionY(12, 20);
         display.setColor(UIColor::secondary_txt);
         display.drawTextLeftAlign(0, y, "Can't access GPS");
       } else {
         display.setColor(UIColor::primary_txt);
         strcpy(buf, nmea->isValid()?"fix":"no fix");
         display.drawTextRightAlign(display.width()-1, y, buf);
-        y = y + 12;
+        y = y + companionY(12, 20);
         display.setColor(UIColor::secondary_txt);
         display.drawTextLeftAlign(0, y, "sat");
         display.setColor(UIColor::primary_txt);
         sprintf(buf, "%d", nmea->satellitesCount());
         display.drawTextRightAlign(display.width()-1, y, buf);
-        y = y + 12;
+        y = y + companionY(12, 20);
         display.setColor(UIColor::secondary_txt);
         display.drawTextLeftAlign(0, y, "pos");
         display.setColor(UIColor::primary_txt);
         sprintf(buf, "%.4f %.4f",
           nmea->getLatitude()/1000000., nmea->getLongitude()/1000000.);
         display.drawTextRightAlign(display.width()-1, y, buf);
-        y = y + 12;
+        y = y + companionY(12, 20);
         display.setColor(UIColor::secondary_txt);
         display.drawTextLeftAlign(0, y, "alt");
         display.setColor(UIColor::primary_txt);
         sprintf(buf, "%.2f", nmea->getAltitude()/1000.);
         display.drawTextRightAlign(display.width()-1, y, buf);
-        y = y + 12;
+        y = y + companionY(12, 20);
       }
 #endif
 #if UI_SENSORS_PAGE == 1
@@ -536,9 +629,16 @@ public:
       }
       if (millis() < discovery_req_time + 5000) {
         return 1000; // more frequent updates just after req
+#ifdef Vision_Master_E290
+      } else {
+        // Eight rows at y=20..97 leave room for the hint at the bottom.
+        display.drawTextCentered(display.width() / 2, display.height()-14,
+                                 "discover: " PRESS_LABEL);
+#else
       } else if (count < DISCOVERED_NODES_TABLE_SIZE -1) { // show only 5 sec after last disc
         y = 10 + 11 * DISCOVERED_NODES_TABLE_SIZE;
         display.drawTextCentered(display.width() / 2, y, "discover: " PRESS_LABEL);
+#endif
       }
 #endif
 #ifndef UI_NO_HIBERNATE
@@ -547,11 +647,11 @@ public:
       display.setTextSize(1);
       if (_shutdown_init) {
         display.setColor(UIColor::warning_txt);
-        display.drawTextCentered(display.width() / 2, 34, "hibernating...");
+        display.drawTextCentered(display.width() / 2, companionY(34, 64), "hibernating...");
       } else {
         display.setColor(UIColor::secondary_txt);
-        display.drawXbm((display.width() - 32) / 2, 18, power_icon, 32, 32);
-        display.drawTextCentered(display.width() / 2, 64 - 11, "hibernate:" PRESS_LABEL);
+        display.drawXbm((display.width() - 32) / 2, companionY(18, 48), power_icon, 32, 32);
+        display.drawTextCentered(display.width() / 2, companionY(64 - 11, display.height()-14), "hibernate:" PRESS_LABEL);
       }
 #endif
     }
@@ -575,12 +675,24 @@ public:
 #endif
       return true;
     }
+#ifdef MESHCORE_LORA_OTA_COMPANION
+    if (c == KEY_ENTER && _page == HomePage::OTA_SENDER) {
+      char reply[128]; companion_ota::command("ota sender",reply,sizeof(reply));
+      _task->showAlert(reply,1000); return true;
+    }
+#endif
     if (c == KEY_ENTER && _page == HomePage::BLUETOOTH) {
+#ifdef MESHCORE_DUAL_TRANSPORT
+      char reply[128];
+      connection_mode::command(connection_mode::isWifi() ? "set connection ble" : "set connection wifi", reply, sizeof(reply));
+      _task->showAlert(reply, 1500);
+#else
       if (_task->isBluetoothEnabled()) {  // toggle Bluetooth on/off
         _task->disableBluetooth();
       } else {
         _task->enableBluetooth();
       }
+#endif
       return true;
     }
     if (c == KEY_ENTER && _page == HomePage::ADVERT) {
@@ -904,9 +1016,14 @@ void UITask::shutdown(bool restart){
   if (restart) {
     _board->reboot();
   } else {
+#ifdef THINKNODE_M1
+    // Keep the last e-paper image, including the low-battery notice.
+    display.turnOff();
+#else
     display.forceFullRefresh();
     display.clear();
     display.endFrame();
+#endif
     // Power off board including radio, display, GPS and components
     _board->powerOff();
   }
