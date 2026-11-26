@@ -1,3 +1,5 @@
+> **Fork scope:** This page describes the underlying board power-management API. For current repeater/sensor startup overrides and INA3221 fallback, use [runtime battery management](runtime_battery_protection.md). Its behavior takes precedence over the generic board descriptions below.
+
 # nRF52 Power Management
 
 ## Overview

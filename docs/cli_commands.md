@@ -1,3 +1,5 @@
+> **Fork additions:** See the [fork guide](fork-guide.md) for direct OTA, companion sender/session commands, `rcli status` scope and [battery commands](runtime_battery_protection.md). These additions are build/role-specific; the ordinary CLI reference below is not a complete custom-command list.
+
 # CLI Commands
 
 This document provides an overview of CLI commands that can be sent to MeshCore Repeaters, Room Servers and Sensors.

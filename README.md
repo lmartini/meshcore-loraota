@@ -1,128 +1,118 @@
-## About MeshCore
+# MeshCore LoRa OTA
 
-MeshCore is a lightweight, portable C++ library that enables multi-hop packet routing for embedded projects using LoRa and other packet radios. It is designed for developers who want to create resilient, decentralized communication networks that work without the internet.
+An independently maintained MeshCore fork for direct radio firmware updates,
+remote sensors, and battery-powered repeaters. Based on MeshCore v1.18.0, with
+custom companion senders and matching receiver integrations.
 
-## 🔍 What is MeshCore?
+This branch was developend for the high Colorado mountain environment. We have
+difficult access to repeaters, and only for half the year. We also have significant
+solar panel shading, that causes high mountain repeaters to loose power.
+Meshcore does not have any battery management which resulted in dead repeaters that
+cannot recover from power failures. While most hardware has charging li-ion battery support
+I have not found any hardware that protects the battery when discherging.
+That is left for the software.
 
-MeshCore now supports a range of LoRa devices, allowing for easy flashing without the need to compile firmware manually. Users can flash a pre-built binary using tools like Adafruit ESPTool and interact with the network through a serial console.
-MeshCore provides the ability to create wireless mesh networks, similar to Meshtastic and Reticulum but with a focus on lightweight multi-hop packet routing for embedded projects. Unlike Meshtastic, which is tailored for casual LoRa communication, or Reticulum, which offers advanced networking, MeshCore balances simplicity with scalability, making it ideal for custom embedded solutions, where devices (nodes) can communicate over long distances by relaying messages through intermediate nodes. This is especially useful in off-grid, emergency, or tactical situations where traditional communication infrastructure is unavailable.
+Maintained by Luca Martini. This project is independent of the upstream
+[MeshCore project](https://github.com/meshcore-dev/MeshCore).
 
-## ⚡ Key Features
+## Upstream release commitment
 
-* Multi-Hop Packet Routing
-  * Devices can forward messages across multiple nodes, extending range beyond a single radio's reach.
-  * Supports up to a configurable number of hops to balance network efficiency and prevent excessive traffic.
-  * Nodes use fixed roles where "Companion" nodes are not repeating messages at all to prevent adverse routing paths from being used.
-* Supports LoRa Radios – Works with Heltec, RAK Wireless, and other LoRa-based hardware.
-* Decentralized & Resilient – No central server or internet required; the network is self-healing.
-* Low Power Consumption – Ideal for battery-powered or solar-powered devices.
-* Simple to Deploy – Pre-built example applications make it easy to get started.
+**We will follow upstream MeshCore releases.** We will review each upstream
+release, bring applicable fixes and improvements into this fork, and work to
+carry the LoRa OTA, sensor and power-management features forward. Fork release
+notes will identify the upstream baseline, compatibility changes, and any
+remaining differences. Integration and testing may take time; a new upstream
+release does not mean an immediately available fork build.
 
-## 🎯 What Can You Use MeshCore For?
+The current published branch is `MeshCore-v1.18-loraota`. Its name identifies
+its baseline, not a commitment to remain on v1.18 indefinitely. Future baseline
+updates will be clearly identified in branches, tags and release notes.
 
-* Off-Grid Communication: Stay connected even in remote areas.
-* Emergency Response & Disaster Recovery: Set up instant networks where infrastructure is down.
-* Outdoor Activities: Hiking, camping, and adventure racing communication.
-* Tactical & Security Applications: Military, law enforcement, and private security use cases.
-* IoT & Sensor Networks: Collect data from remote sensors and relay it back to a central location.
+## What this fork adds
 
-## 🚀 How to Get Started
+- **Direct LoRa/GFSK application updates:** arm a receiver through its management
+  CLI, then send firmware directly from a companion. Firmware data does not
+  travel through the normal MeshCore mesh network.
+- **Adaptive transfer speed:** robust LoRa discovery, faster LoRa transfer,
+  optional GFSK 300 kbit/s, retransmission handling and link recovery.
+- **Companion senders:** E290/E290 2W, Wio Tracker L1 Pro, T-Echo Card and
+  ThinkNode M1 build profiles, with device-specific controls/storage/UI.
+- **Saved update sessions:** retain recovery information across power loss;
+  export/import sessions and explicitly accept session sharing over a private
+  MeshCore channel.
+- **Battery management:** configurable nRF52 repeater/sensor thresholds and
+  recovery delays, plus INA3221 channel selection for batteries behind a boost
+  converter. Missing INA falls back to CPU voltage without erasing configuration.
+  E290 companions have a separate battery-protection implementation.
+- **Remote management and sensors:** reliable CLI support where enabled, sensor
+  threshold/interval storage, environmental and current-monitor integrations,
+  and XIAO S3 expansion OLED/Grove relay support.
 
-- Watch the [MeshCore QuickStart Playlist](https://www.youtube.com/watch?v=iaFltojJrAc&list=PLshzThxhw4O4WU_iZo3NmNZOv6KMrUuF9) by The Comms Channel
-- Watch the [MeshCore Technical Presentation](https://www.youtube.com/watch?v=OwmkVkZQTf4) by Liam Cottle.
-- Read through our [Frequently Asked Questions](./docs/faq.md) and [Documentation](https://docs.meshcore.io).
-- Flash the MeshCore firmware on a supported device.
-- Connect with a supported client.
+Features are selected by build environment and hardware; they are not enabled
+on every device or every role. See the [fork guide](docs/fork-guide.md).
 
-For developers:
+## Start here
 
-- Install [PlatformIO](https://docs.platformio.org) in [Visual Studio Code](https://code.visualstudio.com).
-- Clone and open the MeshCore repository in Visual Studio Code.
-- See the example applications you can modify and run:
-  - [Companion Radio](./examples/companion_radio) - For use with an external chat app, over BLE, USB or Wi-Fi.
-  - [KISS Modem](./examples/kiss_modem) - Serial KISS protocol bridge for host applications. ([protocol docs](./docs/kiss_modem_protocol.md))
-  - [Simple Repeater](./examples/simple_repeater) - Extends network coverage by relaying messages.
-  - [Simple Room Server](./examples/simple_room_server) - A simple BBS server for shared Posts.
-  - [Simple Secure Chat](./examples/simple_secure_chat) - Secure terminal based text communication between devices.
-  - [Simple Sensor](./examples/simple_sensor) - Remote sensor node with telemetry and alerting.
+| Task | Documentation |
+| --- | --- |
+| Choose firmware, build, and use custom features | [Fork guide](docs/fork-guide.md) |
+| Update a receiver over direct radio | [LoRa OTA receiver guide](docs/lora-ota.md) |
+| Use E290 companion sender and configure Wi-Fi | [E290 companion guide](docs/e290-companion-ota.md) |
+| Configure repeater/sensor power protection | [Battery management](docs/runtime_battery_protection.md) |
+| Use an INA3221 with a boosted LTO battery | [INA3221 configuration and fallback](docs/ina3221_battery_protection.txt) |
+| Configure E290 companion power protection | [E290 battery guide](docs/e290_companion_battery_protection.txt) |
+| Wire the E290 external-amplifier radio | [E290 2W hardware](variants/heltec_e290_2w/README.txt) |
+| Understand upstream protocols and ordinary commands | [Documentation index](docs/index.md) |
 
-The Simple Secure Chat example can be interacted with through the Serial Monitor in Visual Studio Code, or with a Serial USB Terminal on Android.
+## Build
 
-## ⚡️ MeshCore Flasher
+Clone this repository and select the fork branch or a release tag. Install
+PlatformIO in your preferred environment, then build the exact target, for example:
 
-We have prebuilt firmware ready to flash on supported devices.
-
-- Launch https://meshcore.io/flasher
-- Select a supported device
-- Flash one of the firmware types:
-  - Companion, Repeater or Room Server
-- Once flashing is complete, you can connect with one of the MeshCore clients below.
-
-## 📱 MeshCore Clients
-
-**Companion Firmware**
-
-The companion firmware can be connected to via BLE, USB or Wi-Fi depending on the firmware type you flashed.
-
-- Web: https://app.meshcore.nz
-- Android: https://play.google.com/store/apps/details?id=com.liamcottle.meshcore.android
-- iOS: https://apps.apple.com/us/app/meshcore/id6742354151?platform=iphone
-- NodeJS: https://github.com/liamcottle/meshcore.js
-- Python: https://github.com/fdlamotte/meshcore-cli
-
-**Repeater and Room Server Firmware**
-
-The repeater and room server firmware can be set up via USB in the web config tool.
-
-- https://config.meshcore.io
-
-They can also be managed via LoRa in the mobile app by using the Remote Management feature.
-
-## 🛠 Hardware Compatibility
-
-MeshCore is designed for devices listed in the [MeshCore Flasher](https://meshcore.io/flasher)
-
-## 📜 License
-
-MeshCore is open-source software released under the MIT License. You are free to use, modify, and distribute it for personal and commercial projects.
-
-## Contributing
-
-Please submit PR's using 'dev' as the base branch!
-For minor changes just submit your PR and we'll try to review it, but for anything more 'impactful' please open an Issue first and start a discussion. It is better to sound out what it is you want to achieve first, and try to come to a consensus on what the best approach is, especially when it impacts the structure or architecture of this codebase.
-
-Here are some general principles you should try to adhere to:
-* Keep it simple. Please, don't think like a high-level lang programmer. Think embedded, and keep code concise, without any unnecessary layers.
-* No dynamic memory allocation, except during setup/begin functions.
-* Use the same brace and indenting style that's in the core source modules. (A .clang-format is probably going to be added soon, but please do NOT retroactively re-format existing code. This just creates unnecessary diffs that make finding problems harder)
-
-Help us prioritize! Please react with thumbs-up to issues/PRs you care about most. We look at reaction counts when planning work.
-
-### Running unit tests
-
-To run unit tests, run the following command:
-
-```bash
-pio test --environment native --verbose
+```sh
+git clone --branch MeshCore-v1.18-loraota https://github.com/lmartini/meshcore-e290.git
+cd meshcore-e290
+pio run -e RAK_4631_repeater
+pio run -e Heltec_E290_companion_ble_wifi_ota
 ```
 
-## Road-Map / To-Do
+Environment names and alternatives are listed in the fork guide. The companion
+sender build is different from the legacy E290 sensor-based dedicated sender.
+A stock upstream binary will not contain this fork's custom features.
 
-There are a number of fairly major features in the pipeline, with no particular time-frames attached yet. In very rough chronological order:
-- [X] Companion radio: UI redesign
-- [X] Repeater + Room Server: add ACL's (like Sensor Node has)
-- [X] Standardise Bridge mode for repeaters
-- [ ] Repeater/Bridge: Standardise the Transport Codes for zoning/filtering
-- [X] Core + Repeater: enhanced zero-hop neighbour discovery
-- [ ] Core: round-trip manual path support
-- [ ] Companion + Apps: support for multiple sub-meshes (and 'off-grid' client repeat mode)
-- [ ] Core + Apps: support for LZW message compression
-- [ ] Core: dynamic CR (Coding Rate) for weak vs strong hops
-- [ ] Core: new framework for hosting multiple virtual nodes on one physical device
-- [ ] V2 protocol spec: discussion and consensus around V2 packet protocol, including path hashes, new encryption specs, etc
+## Firmware releases and bootloaders
 
-## 📞 Get Support
+Use this fork's [Releases](https://github.com/lmartini/meshcore-e290/releases)
+for compiled images when published. Each release should name the exact source
+tag, board, role, build environment, compatible receiver/bootloader revision,
+and installation method. Do not treat every environment present in the source
+as a hardware-tested release target.
 
-- Report bugs and request features on the [GitHub Issues](https://github.com/meshcore-dev/meshcore/issues) page.
-- Find additional guides and components on [my site](https://buymeacoffee.com/ripplebiz).
-- Join [MeshCore Discord](https://meshcore.gg) to chat with the developers and get help from the community.
+The modified nRF52 LoRa OTA bootloader is a separate source project and release
+artifact. Install the matching board-specific bootloader before attempting an
+nRF52 LoRa update. Standard Adafruit bootloaders do not implement this custom
+radio protocol. Bootloader/SoftDevice DFU packages and application-only radio
+update files are different artifacts; use the release's installation instructions.
+
+## Development and support
+
+Report issues against this fork with the exact source tag/commit, board, build
+environment, bootloader version, logs and reproduction steps. Changes may be
+contributed directly here; upstream acceptance is not required to use this fork.
+Upstream fixes may also be proposed separately when appropriate.
+
+Source review and host tests do not establish RF performance, USB behavior,
+e-paper timing or power-loss behavior on hardware. Release notes must distinguish
+build-tested and device-tested targets. Latest INA fallback changes have host
+test coverage; a full firmware build/hardware validation is still outstanding.
+
+## License and attribution
+
+MeshCore is distributed under the [MIT license](license.txt). This fork retains
+that license and upstream copyright notices; custom contributions are published
+under MIT unless a file states otherwise. Dependencies, vendor components and
+binary libraries retain their own licenses. The separate bootloader tree must
+retain its Adafruit, Nordic and other component notices.
+
+Thanks to Scott Powell and the MeshCore contributors, and the hardware/library
+projects on which this work depends.

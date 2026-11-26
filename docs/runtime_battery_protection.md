@@ -1,89 +1,38 @@
-# Runtime battery protection (custom v3.6 patch)
+# Repeater and sensor battery management
 
-## Scope
+This integration covers RAK4631, RAK3401 and XIAO nRF52 repeater/sensor builds
+with `NRF52_POWER_MANAGEMENT` and `RUNTIME_BATTERY_PROTECTION`. Ethernet/PoE
+configurations are excluded. Room servers do not run this runtime monitor.
+E290 companions use [separate protection](e290_companion_battery_protection.txt).
 
-This patch adds **runtime** battery protection for the existing `simple_repeater` and
-`simple_sensor` applications on:
+## CPU ADC defaults
 
-- `RAK_3401_repeater`, `RAK_3401_sensor`
-- `RAK_4631_repeater`, `RAK_4631_sensor`
-- `Xiao_nrf52_repeater` and new `Xiao_nrf52_sensor`
-
-The common code is also available to other `simple_repeater` and `simple_sensor`
-firmware targets that explicitly enable both `NRF52_POWER_MANAGEMENT` and
-`RUNTIME_BATTERY_PROTECTION` *and* implement voltage wake correctly. This patch
-has **not** enabled those two defines across unrelated boards or non-nRF52 sensors.
-Companion radios and room servers do **not** run the new periodic protection.
-Ethernet/PoE variants are excluded from the new runtime monitor.
-
-## Defaults
-
-| Key | Value |
+| Setting | Default |
 | --- | --- |
-| `battery.protect` | `on` |
-| `battery.warn` | `3500` mV; **serial warning only** |
-| `battery.shutdown` | **`3000` mV** |
-| `battery.recover` | `3800` mV |
-| `battery.check.interval` | **`300` seconds** |
-| `battery.recovery.delay` | `600` seconds |
+| Protection | Enabled |
+| Warning | 3500mV, serial warning |
+| Cutoff | 3000mV |
+| Recovery | 3800mV |
+| Runtime check | 300 seconds |
+| Recovery hold | 600 seconds |
 
-**Existing boot protection is unchanged:** RAK3401/RAK4631 radio startup still
-requires **>3300 mV** in `RadioStartup.h`, and board `PWRMGT_VOLTAGE_BOOTLOCK`
-remains 3300 mV. The XIAO now enables its already-defined 3300 mV boot-protection
-path as well, in addition to the shared 3300 mV radio-start gate.
+Three low samples, 250ms apart plus measurement time, confirm cutoff. CPU mode
+uses board-specific SYSTEMOFF/LPCOMP recovery. USB VBUS bypasses CPU runtime
+protection/recovery hold; it does not bypass the separate >3300mV radio startup
+gate. Voltage is sampled after each one-second recovery task sleep, with
+watchdogs serviced; the hold timer does not suppress sampling.
 
-## Normal runtime
+RAK and XIAO server board initialization defers the early radio/battery startup
+path until persistent settings are available. CPU mode then uses the common
+radio startup gate. Failed radio initialization sleeps/retries at 30-minute
+intervals. Unrelated companion board initialization is not changed by this path.
 
-1. Do not touch the radio or flash every five minutes: only sample `getBattMilliVolts()`.
-2. Ignore nonsensical (<1000 mV or >5000 mV) initial ADC samples and skip
-   battery protection when USB VBUS is detected.
-3. Issue a serial warning below `battery.warn`.
-4. If the initial voltage falls below `battery.shutdown`, take two more readings,
-   250 ms apart. Only then shut down, if **all three** are below cutoff.
-5. Call the board's `initiateShutdown(SHUTDOWN_REASON_LOW_VOLTAGE)` through
-   `shutdownForLowBattery()`. This uses the existing LPCOMP + VBUS wake and
-   SYSTEMOFF implementation. RAK3401 disables its front-end/peripheral rail;
-   RAK4631 disables its radio front-end, relay and switched sensor rail;
-   XIAO holds the SX1262 in reset and releases the I²C bus.
+## Commands and flash persistence
 
-### Recovery
-
-The existing LPCOMP reference selects *an approximate hardware wake voltage*.
-It is not programmable to any arbitrary millivolt threshold through the CLI.
-After an LPCOMP wake from this runtime shutdown, **before SX1262 initialization**
-we wait in FreeRTOS tickless-idle System ON mode until the ADC indicates a
-battery voltage of at least `battery.recover` **continuously** for
-`battery.recovery.delay` seconds. If voltage falls, the hold timer restarts.
-During this hold, battery voltage and USB VBUS are checked immediately on entry
-and after every one-second recovery-task sleep; the bootloader watchdog is
-serviced on each iteration. Connecting USB during the hold bypasses the remainder
-of the delay. A below-threshold or invalid (>5000 mV) reading restarts the hold;
-this restart is logged on serial. The hold uses elapsed native RTOS ticks with
-wrap-safe subtraction, not an exact sampling deadline. The 600-second default
-is the stable-voltage hold duration, not the voltage sampling interval.
-The LoRa reset pin is held low. If the battery does not
-recover, the device remains in this pre-radio wait; the CPU is not in SYSTEMOFF
-for the entire hold period, and the actual supply current must be measured.
-
-USB VBUS bypasses the runtime protection and recovery delay. This bypass does
-not necessarily apply to PoE or a dedicated solar charger that supplies only
-VBAT, because `isExternalPowered()` examines nRF52840 USB/VBUS status.
-
-This does not add a periodic wake source to SYSTEMOFF: the existing LPCOMP or
-VBUS hardware wake must first restart the CPU. Once the recovery hold ends,
-the separate >3300 mV radio startup gate and 30-minute radio retry remain in
-effect, including on USB. Checks here occur when the recovery task runs, not
-inside each unrelated hardware interrupt.
-
-## Configuration commands
-
-Run from USB serial or an authenticated admin MeshCore CLI session:
-
-```
-battery
+```text
 battery status
+battery config
 battery.protect on
-battery.protect off
 battery.warn 3500
 battery.shutdown 3000
 battery.recover 3800
@@ -92,45 +41,44 @@ battery.recovery.delay 600
 battery reset
 ```
 
-Each change is committed to alternate `/batp0.bin` / `/batp1.bin` records in
-InternalFS, with sequence number, checksum and read-back verification. The
-persistent storage is separate from the node identity, sensor interval,
-existing node preferences, relay state and threshold stores.
+Successful changes are immediately written and read-back verified in alternating
+internal-flash records `/batp0.bin` and `/batp1.bin`. Checksums and sequence numbers
+select the newest valid record after restart. Source, INA address/channel,
+thresholds, enable and timing settings survive a complete loss of power. Existing
+version-1 records migrate as CPU configurations; no RTC-only configuration is used.
+Filesystem erasure or damage to both records can still remove the configuration.
 
-Valid configuration limits: shutdown 2500..3500 mV, recovery >=3300 mV and
-at least shutdown+200 mV, warn >=shutdown and <=4200 mV, interval
-60..3600 s, recovery delay 0..7200 s.
+## INA3221 and boosted batteries
 
-**Caution:** A cell discharged to 0–1.8 V needs hardware battery protection.
-Firmware cannot prevent complete depletion once the MCU is unpowered or a
-sensor is wired to an unswitched supply. In particular, the XIAO board has
-no generic switched sensor power rail: external sensors may continue drawing
-current even in SYSTEMOFF. A 300-second check period also permits additional
-battery sag between checks. Validate at low temperatures and at maximum TX
-power before installing on inaccessible repeater sites.
+See [full INA3221 instructions](ina3221_battery_protection.txt). Example selection:
 
-## Validation
-
-Native regression tests:
-
-```
-./tests/battery_guard/run.sh
-./tests/radio_startup/run.sh
+```text
+battery.source ina3221 1 0x40
+battery.limits <warning_mV> <shutdown_mV> <recovery_mV>
 ```
 
-Target firmware builds (requires a configured PlatformIO toolchain and installed
-libraries):
+Replace the placeholders with limits appropriate for the actual battery/pack.
+These are physical INA channels 1..3. A healthy INA supplies ALL battery-management
+voltage decisions; the boosted CPU rail is not a valid indication of battery state.
+INA recovery uses SYSTEMON polling, not the CPU voltage comparator. Every INA-mode
+boot qualifies the configured recovery voltage and hold time before starting radio.
 
-```
-pio run -e RAK_3401_repeater
-pio run -e RAK_3401_sensor
-pio run -e RAK_4631_repeater
-pio run -e RAK_4631_sensor
-pio run -e Xiao_nrf52_repeater
-pio run -e Xiao_nrf52_sensor
-```
+If INA is missing, wrong, unresponsive or returns invalid data, CPU fallback is
+automatic: warning 3500mV, cutoff 3000mV, startup >3300mV and no recovery hold.
+The saved INA configuration stays intact. Each scheduled check probes INA again;
+recovery probes every second. Returning INA data automatically becomes authoritative.
+Cutoff confirmation never combines measurements from different sources.
 
-**Physical tests required:** battery sweep under TX load; supervisor reset and
-LPCOMP wake at each actual board's resistor-divider voltage; recovery hold;
-repeated solar charge/discharge; current draw in SYSTEMOFF; sensor power and
-relay state. Native tests do not certify MCU-specific register behavior.
+`battery status` reports active source/limits; `battery config` reports saved
+source/limits. Fallback favors keeping the node operational, but cannot protect
+actual LTO charge state through a regulated boost output. A valid zero INA voltage
+is low battery, not sensor absence. The boost and monitor still consume power
+in recovery; this is not a hardware battery disconnect.
+
+## Validation status
+
+Host tests cover record migration, interrupted writes, source selection, INA
+conversion/fault handling, hotplug/fallback, tick wrap and startup-gate integration.
+The latest INA changes have not completed a full cross-build or physical power-loss,
+USB hotplug, battery-sweep and sleep-current test in this work environment.
+Release notes must report those separately for each board.
