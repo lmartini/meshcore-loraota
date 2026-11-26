@@ -61,8 +61,8 @@ endef
 # Preserve the filenames and ZIP-to-BIN extraction choices in makeall.sh.
 $(eval $(call FIRMWARE_TARGET,Heltec_E290_companion_ble_wifi_ota,bin,Heltec_E290_companion_ble_wifi_ota_$(COMPANION_VERSION)))
 $(eval $(call FIRMWARE_TARGET,heltec_v4_companion_radio_wifi,bin,heltec_v4_companion_radio_wifi_$(COMPANION_VERSION)))
-$(eval $(call FIRMWARE_TARGET,Xiao_S3_WIO_repeater,bin,Xiao_S3_WIO_repeater_$(COMPANION_VERSION)))
-$(eval $(call FIRMWARE_TARGET,Xiao_S3_WIO_sensor,bin,Xiao_S3_WIO_sensor_$(COMPANION_VERSION)))
+$(eval $(call FIRMWARE_TARGET,Xiao_S3_WIO_repeater,bin,Xiao_S3_WIO_repeater_$(REPEATER_VERSION)))
+$(eval $(call FIRMWARE_TARGET,Xiao_S3_WIO_sensor,bin,Xiao_S3_WIO_sensor_$(REPEATER_VERSION)))
 $(eval $(call FIRMWARE_TARGET,Heltec_E290_2W_companion_ble_wifi_ota,bin,Heltec_E290_2W_companion_ble_wifi_ota_$(COMPANION_VERSION)))
 $(eval $(call FIRMWARE_TARGET,WioTrackerL1Pro_companion_ble_ota,zip,WioTrackerL1Pro_companion_ble_ota_$(COMPANION_VERSION)))
 $(eval $(call FIRMWARE_TARGET,RAK_4631_repeater,zip,RAK_4631_repeater-$(REPEATER_VERSION),bin))
@@ -71,8 +71,7 @@ $(eval $(call FIRMWARE_TARGET,Xiao_nrf52_repeater,zip,Xiao_nrf52_repeater-$(REPE
 $(eval $(call FIRMWARE_TARGET,RAK_4631_sensor,zip,RAK_4631_sensor-$(REPEATER_VERSION),bin))
 $(eval $(call FIRMWARE_TARGET,LilyGo_T-Echo_Card_companion_ble_ota,zip,LilyGo_T-Echo_Card_companion_ble_ota_$(COMPANION_VERSION)))
 $(eval $(call FIRMWARE_TARGET,ThinkNode_M1_companion_ble_ota,zip,ThinkNode_M1_companion_ble_ota_$(COMPANION_VERSION)))
-$(eval $(call FIRMWARE_TARGET,SenseCap_Solar_repeater_loraota,zip,SenseCap_Solar_repeater_loraota_$(COMPANION_VERSION)))
-
+$(eval $(call FIRMWARE_TARGET,SenseCap_Solar_repeater_loraota,zip,SenseCap_Solar_repeater_loraota_$(REPEATER_VERSION),bin))
 help:
 	@printf '%s\n' \
 	  'make                  Build all 13 environments' \
