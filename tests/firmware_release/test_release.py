@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""Offline release-workflow tests. No GitHub connection or actual firmware build."""
+import importlib.util
+from pathlib import Path
+import subprocess
+import tempfile
+import os
+import json
+import shutil
+import unittest
+import zipfile
+from types import SimpleNamespace
+
+HELPER = Path(__file__).resolve().parents[2] / 'tools/firmware_release.py'
+spec = importlib.util.spec_from_file_location('release', HELPER)
+r = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(r)
+
+
+class Workflow(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.oldcwd = Path.cwd()
+        self.root = Path(self.tmp.name) / 'source'
+        self.root.mkdir()
+        os.chdir(self.root)
+        subprocess.run(['git', 'init', '-q'], check=True)
+        (self.root / '.gitignore').write_text('.pio/\n')
+        (self.root / 'platformio.ini').write_text('[env:sample]\n')
+        subprocess.run(['git', 'add', '.'], check=True)
+        subprocess.run(['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.com',
+                        'commit', '-qm', 'fixture'], check=True)
+        self.destination = Path(self.tmp.name) / 'releases/test-1'
+        self.args = SimpleNamespace(tag='test-1', repo='lmartini/meshcore-loraota', pio='mockpio', gh='mockgh',
+                                    item=['ESP|bin|ESP-v1|', 'NRF|zip|NRF-v1|bin'])
+        self.realrun = r.run
+        self.calls = []
+        self.server = Path(self.tmp.name) / 'server'
+        self.server.mkdir()
+        self.failbuild = self.failupload = self.wrongtag = self.corruptdownload = self.staleclean = False
+        self.existing = False
+        r.run = self.mockrun
+
+    def tearDown(self):
+        r.run = self.realrun
+        os.chdir(self.oldcwd)
+        self.tmp.cleanup()
+
+    def mockrun(self, *args, capture=False):
+        args = list(map(str, args)); self.calls.append(args)
+        if args[0] == 'git':
+            return self.realrun(*args, capture=capture)
+        if args[0] == 'mockpio':
+            if args[1] == '--version': return 'PlatformIO test'
+            env = args[args.index('-e')+1]; folder=Path('.pio/build')/env
+            if 'clean' in args:
+                if not self.staleclean: shutil.rmtree(folder, ignore_errors=True)
+                return ''
+            if self.failbuild: raise RuntimeError('simulated compile failure')
+            folder.mkdir(parents=True, exist_ok=True)
+            if env=='ESP': (folder/'firmware.bin').write_bytes(b'fresh ESP image')
+            else:
+                with zipfile.ZipFile(folder/'firmware.zip', 'w') as z: z.writestr('firmware.bin', b'fresh NRF image')
+            return ''
+        if args[1:3] == ['repo','view']: return 'PUBLIC'
+        if args[1] == 'api':
+            if '/git/ref/' in args[2]: return json.dumps({'object':{'type':'tag','sha':'annotated'}})
+            sha = '0'*40 if self.wrongtag else self.realrun('git','rev-parse','HEAD',capture=True).strip()
+            return json.dumps({'object':{'type':'commit','sha':sha}})
+        action=args[2]
+        if action=='create':
+            if self.existing: raise RuntimeError('release already exists')
+            self.existing=True;return ''
+        if action=='upload':
+            if self.failupload: raise RuntimeError('simulated upload failure')
+            for filename in args[6:]: shutil.copyfile(filename, self.server/Path(filename).name)
+            return ''
+        if action=='download':
+            dst=Path(args[args.index('--dir')+1])
+            for p in self.server.iterdir(): shutil.copyfile(p,dst/p.name)
+            if self.corruptdownload: (dst/'ESP-v1.bin').write_bytes(b'bad')
+            return ''
+        return ''
+
+    def build(self): r.build(self.args,self.destination)
+    def published(self): return any(x[1:3]==['release','edit'] for x in self.calls)
+
+    def test_complete_and_publish(self):
+        self.build(); m=r.verify(self.destination)
+        self.assertEqual(len(m['artifacts']),3)
+        self.assertEqual((self.destination/'NRF-v1.bin').read_bytes(),b'fresh NRF image')
+        self.assertFalse(any(x[0]=='mockgh' for x in self.calls))
+        r.publish(self.args,self.destination); self.assertTrue(self.published())
+        with self.assertRaises(RuntimeError): r.publish(self.args,self.destination)
+
+    def test_failed_build_no_release(self):
+        self.failbuild=True
+        with self.assertRaises(RuntimeError): self.build()
+        self.assertFalse(self.destination.exists())
+        self.assertFalse(list(self.destination.parent.glob('.release-building-*')))
+
+    def test_dirty_source(self):
+        Path('unexpected.cpp').write_text('untracked')
+        with self.assertRaises(RuntimeError): self.build()
+        self.assertFalse(any(x[0]=='mockpio' for x in self.calls))
+
+    def test_stale_and_duplicate_outputs(self):
+        p=Path('.pio/build/ESP/firmware.bin');p.parent.mkdir(parents=True);p.write_bytes(b'old')
+        self.staleclean=True
+        with self.assertRaises(RuntimeError): self.build()
+        self.assertFalse(self.destination.exists())
+        self.staleclean=False;self.args.item.append('OTHER|bin|ESP-v1|')
+        with self.assertRaises(RuntimeError): self.build()
+
+    def test_local_corruption(self):
+        self.build();(self.destination/'ESP-v1.bin').write_bytes(b'changed')
+        with self.assertRaises(RuntimeError): r.publish(self.args,self.destination)
+        self.assertFalse(any(x[0]=='mockgh' for x in self.calls))
+
+    def test_wrong_remote_tag(self):
+        self.build();self.wrongtag=True
+        with self.assertRaises(RuntimeError):r.publish(self.args,self.destination)
+        self.assertFalse(self.existing)
+
+    def test_failed_upload_stays_draft(self):
+        self.build();self.failupload=True
+        with self.assertRaises(RuntimeError):r.publish(self.args,self.destination)
+        self.assertTrue(self.existing);self.assertFalse(self.published())
+
+    def test_corrupt_download_stays_draft(self):
+        self.build();self.corruptdownload=True
+        with self.assertRaises(RuntimeError):r.publish(self.args,self.destination)
+        self.assertFalse(self.published())
+
+    def test_extra_asset_rejected(self):
+        self.build();(self.destination/'old.bin').write_bytes(b'stale')
+        with self.assertRaises(RuntimeError):r.verify(self.destination)
+
+if __name__=='__main__':unittest.main()

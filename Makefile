@@ -12,6 +12,12 @@ PIO ?= $(HOME)/.venvs/meshcore/bin/pio
 INSTALL_DIR ?= ../../firmware
 COMPANION_VERSION ?= v3.6
 REPEATER_VERSION ?= v1.18.0-LoraOTA-RLY-v2.7
+PYTHON ?= python3
+GH ?= gh
+RELEASE_REPO ?= lmartini/meshcore-loraota
+RELEASE_DIR ?= $(INSTALL_DIR)/releases
+RELEASE_TAG ?=
+RELEASE_ITEMS :=
 
 # PlatformIO environments share dependencies. Serialize builds even with -j.
 # PlatformIO can still compile files in parallel within each build.
@@ -25,6 +31,7 @@ all: build
 # Copy rather than move: preserve PlatformIO artifacts and incremental state.
 # Stage each output so failed copying/extraction preserves its previous version.
 define FIRMWARE_TARGET
+RELEASE_ITEMS += $(1)|$(2)|$(3)|$(4)
 .PHONY: $(1) install-$(1) clean-$(1)
 build: $(1)
 install: install-$(1)
@@ -68,11 +75,23 @@ $(eval $(call FIRMWARE_TARGET,SenseCap_Solar_repeater_loraota,zip,SenseCap_Solar
 
 help:
 	@printf '%s\n' \
-	  'make                  Build all ten environments' \
+	  'make                  Build all 13 environments' \
 	  'make install          Build and install all release files' \
 	  'make <environment>    Build one environment' \
 	  'make install-<environment>  Build and install one environment' \
 	  'make clean            Clean builds, retaining installed releases' \
 	  'make clean-<environment>    Clean one environment' \
 	  'Settings: PIO, INSTALL_DIR, COMPANION_VERSION, REPEATER_VERSION' \
-	  'Default install directory: ../../firmware'
+	  'Default install directory: ../../firmware' \
+	  'make release-build RELEASE_TAG=TAG     Clean-build and stage selected images' \
+	  'make release-publish RELEASE_TAG=TAG   Upload staged images and publish release' \
+	  'Release directory: $(RELEASE_DIR)/TAG; repository: $(RELEASE_REPO)' \
+	  'See docs/firmware-releases.md before publishing'
+
+# Deliberately separate: normal builds/installs never publish to GitHub.
+.PHONY: release-build release-publish
+release-build:
+	"$(PYTHON)" tools/firmware_release.py build --tag "$(RELEASE_TAG)" --repo "$(RELEASE_REPO)" --directory "$(RELEASE_DIR)" --pio "$(PIO)" $(foreach item,$(RELEASE_ITEMS),--item '$(item)')
+
+release-publish:
+	"$(PYTHON)" tools/firmware_release.py publish --tag "$(RELEASE_TAG)" --repo "$(RELEASE_REPO)" --directory "$(RELEASE_DIR)" --gh "$(GH)"
