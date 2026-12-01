@@ -23,6 +23,7 @@
 #include <helpers/AdvertDataHelpers.h>
 #include <helpers/TxtDataHelpers.h>
 #include <helpers/CommonCLI.h>
+#include <helpers/CLIReboot.h>
 #include <helpers/StatsFormatHelper.h>
 #include <helpers/ClientACL.h>
 #include <helpers/RegionMap.h>
@@ -41,7 +42,7 @@
 #endif
 
 #ifndef FIRMWARE_VERSION
-  #define FIRMWARE_VERSION   "v1.18.0-LoraOTA-RLY-v2.7"
+  #define FIRMWARE_VERSION   "v1.18.0-LoraOTA-RLY-v2.7.1"
 #endif
 
 #define FIRMWARE_ROLE "sensor"
@@ -50,6 +51,7 @@
 #define MAX_CONCURRENT_ALERTS   12
 
 class SensorMesh : public mesh::Mesh, public CommonCLICallbacks {
+  CLIReboot _cli_reboot;
 #ifdef RCLI
   friend class rcli::Server<SensorMesh>;
   rcli::Server<SensorMesh> _rcli;

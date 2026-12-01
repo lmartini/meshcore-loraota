@@ -136,4 +136,31 @@ class Workflow(unittest.TestCase):
         self.build();(self.destination/'old.bin').write_bytes(b'stale')
         with self.assertRaises(RuntimeError):r.verify(self.destination)
 
+    def test_committed_changes_in_release_notes(self):
+        notes = Path('docs/releases/test-1.md')
+        notes.parent.mkdir(parents=True)
+        notes.write_text('## Changes\n\n- board.cpp: Timestamp reboot replies.\n')
+        self.realrun('git', 'add', str(notes))
+        self.realrun('git', '-c', 'user.name=Test', '-c', 'user.email=test@example.com',
+                     'commit', '-qm', 'release notes')
+        self.build()
+        r.verify(self.destination)
+        self.assertIn(notes.read_text().strip(), (self.destination/'RELEASE_NOTES.md').read_text())
+        r.publish(self.args,self.destination)
+        self.assertEqual((self.server/'RELEASE_NOTES.md').read_bytes(),
+                         (self.destination/'RELEASE_NOTES.md').read_bytes())
+        self.assertTrue(self.published())
+
+    def test_ignored_untracked_notes_rejected(self):
+        ignore = Path('.gitignore')
+        ignore.write_text(ignore.read_text() + 'docs/releases/\n')
+        self.realrun('git', 'add', '.gitignore')
+        self.realrun('git', '-c', 'user.name=Test', '-c', 'user.email=test@example.com',
+                     'commit', '-qm', 'ignore fixture')
+        notes = Path('docs/releases/test-1.md')
+        notes.parent.mkdir(parents=True)
+        notes.write_text('Uncommitted notes')
+        with self.assertRaises(subprocess.CalledProcessError): self.build()
+        self.assertFalse(self.destination.exists())
+
 if __name__=='__main__':unittest.main()

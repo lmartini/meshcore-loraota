@@ -31,6 +31,7 @@
 #include <helpers/ArduinoHelpers.h>
 #include <helpers/ClientACL.h>
 #include <helpers/CommonCLI.h>
+#include <helpers/CLIReboot.h>
 #include <helpers/IdentityStore.h>
 #include <helpers/SimpleMeshTables.h>
 #include <helpers/StaticPoolPacketManager.h>
@@ -74,7 +75,7 @@ struct NeighbourInfo {
 #endif
 
 #ifndef FIRMWARE_VERSION
-  #define FIRMWARE_VERSION   "v1.18.0-LoraOTA-RLY-v2.7"
+  #define FIRMWARE_VERSION   "v1.18.0-LoraOTA-RLY-v2.7.1"
 #endif
 
 #ifndef FIRMWARE_VERSION
@@ -86,6 +87,7 @@ struct NeighbourInfo {
 #define PACKET_LOG_FILE  "/packet_log"
 
 class MyMesh : public mesh::Mesh, public CommonCLICallbacks {
+  CLIReboot _cli_reboot;
 #ifdef RCLI
   friend class rcli::Server<MyMesh>;
   rcli::Server<MyMesh> _rcli;

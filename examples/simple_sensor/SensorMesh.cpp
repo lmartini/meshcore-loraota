@@ -475,6 +475,9 @@ void SensorMesh::handleCommand(ClientInfo* from, uint32_t sender_timestamp, char
     command += 3;
   }
 
+  if (_cli_reboot.handle(command, reply, !from || from->isAdmin(),
+                         millis(), getRTCClock()->getCurrentTime())) return;
+
   if (strcmp(command, "rcli status") == 0) {
 #ifdef RCLI
     _rcli.status(from ? from->id.pub_key : nullptr, millis(), reply, 128);
@@ -1071,6 +1074,13 @@ bool  SensorMesh::getGPS(uint8_t channel, float& lat, float& lon, float& alt) {
 }
 
 void SensorMesh::loop() {
+  // Fixed five seconds even if the reply could not be queued/transmitted.
+  if (_cli_reboot.due(millis())) {
+    if (_cli_reboot.resetsClock()) getRTCClock()->setCurrentTime(1715770351);
+    board.reboot();
+    return;  // defensive if a platform's reboot implementation returns
+  }
+
   mesh::Mesh::loop();
 #ifdef RCLI
   _rcli.loop(*this, millis());

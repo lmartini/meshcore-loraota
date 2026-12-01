@@ -1,15 +1,31 @@
-# Releasing Firmware
+# Releasing this fork
 
-GitHub Actions is set up to automatically build and release firmware.
+Use the local build/publish workflow described in
+[docs/firmware-releases.md](docs/firmware-releases.md). The fork repository is
+`lmartini/meshcore-loraota`, its development branch is `main`, and the v2.7.1
+application release tag is `meshcore-v1.18-loraota-2.7.1`.
 
-It will automatically build firmware when one of the following tag formats are pushed.
+Commit all intended changes, including the version definitions and
+[per-file release notes](docs/releases/meshcore-v1.18-loraota-2.7.1.md), then build:
 
-- `companion-v1.0.0`
-- `repeater-v1.0.0`
-- `room-server-v1.0.0`
+```sh
+make release-build RELEASE_TAG=meshcore-v1.18-loraota-2.7.1
+```
 
-> NOTE: replace `v1.0.0` with the version you want to release as.
+After a successful build, tag that same commit and publish:
 
-- You can push one, or more tags on the same commit, and they will all build separately.
-- Once the firmware has been built, a new (draft) GitHub Release will be created.
-- You will need to update the release notes, and publish it.
+```sh
+git tag -a meshcore-v1.18-loraota-2.7.1 -m "MeshCore LoRa OTA v2.7.1"
+git push personal main
+git push personal meshcore-v1.18-loraota-2.7.1
+make release-publish RELEASE_TAG=meshcore-v1.18-loraota-2.7.1
+```
+
+The helper verifies the source tag and downloaded assets before making the
+release public. Compilation does not establish hardware validation. See the
+full guide for failures, retries, version consistency and artifact types.
+
+Upstream GitHub Actions workflows remain available for the separate
+`companion-*`, `repeater-*`, and `room-server-*` tag conventions; those are not
+the local combined release procedure above. Bootloaders are released from their
+separate repository.

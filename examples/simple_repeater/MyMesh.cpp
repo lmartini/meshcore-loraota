@@ -1292,6 +1292,9 @@ void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply
     if (battery_guard.handleCommand(command, reply)) return;
   }
 #endif
+  if (_cli_reboot.handle(command, reply, !from || from->isAdmin(),
+                         millis(), getRTCClock()->getCurrentTime())) return;
+
   if (strcmp(command, "rcli status") == 0) {
 #ifdef RCLI
     _rcli.status(from ? from->id.pub_key : nullptr, millis(), reply, 128);
@@ -1380,6 +1383,13 @@ void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply
 }
 
 void MyMesh::loop() {
+  // Fixed five seconds even if the reply could not be queued/transmitted.
+  if (_cli_reboot.due(millis())) {
+    if (_cli_reboot.resetsClock()) getRTCClock()->setCurrentTime(1715770351);
+    board.reboot();
+    return;  // defensive if a platform's reboot implementation returns
+  }
+
 #ifdef WITH_BRIDGE
   bridge.loop();
 #endif

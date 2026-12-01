@@ -109,6 +109,11 @@ def build(args, destination):
         notes += [f"| `{a['environment']}` | `{a['file']}` |" for a in artifacts]
         notes += ['', 'Verify downloaded assets with `sha256sum -c SHA256SUMS.txt`.',
                   'See the tagged source documentation for installation and recovery.']
+        change_notes = Path('docs/releases') / (args.tag + '.md')
+        if change_notes.is_file():
+            # Release prose must belong to the source commit, just like code.
+            committed_notes = run('git', 'show', f'{commit}:{change_notes.as_posix()}', capture=True)
+            notes += ['', committed_notes.rstrip()]
         (stage / 'RELEASE_NOTES.md').write_text('\n'.join(notes) + '\n')
         files = sorted(stage.iterdir())
         (stage / 'SHA256SUMS.txt').write_text(''.join(f'{digest(p)}  {p.name}\n' for p in files))

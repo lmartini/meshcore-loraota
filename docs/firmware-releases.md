@@ -14,8 +14,8 @@ Ordinary `make` and `make install` never contact GitHub.
 | `make release-publish RELEASE_TAG=TAG` | Upload, verify, then make that staged release public |
 
 `release-build` uses the same environment/filename definitions as `install`,
-including four application BINs extracted from the existing nRF52 DFU ZIPs.
-With the supplied Makefile this produces 17 firmware assets from 13 environments.
+including five application BINs extracted from the existing nRF52 DFU ZIPs.
+With the supplied Makefile this produces 18 firmware assets from 13 environments.
 It does not scan an existing firmware directory or include unrelated old images.
 Builds are sequential, preserving the original dependency-sharing behavior.
 
@@ -30,7 +30,7 @@ The default PIO executable remains `~/.venvs/meshcore/bin/pio`.
 git add Makefile tools/firmware_release.py docs/firmware-releases.md tests/firmware_release/test_release.py
 git diff --cached --stat
 git commit -m "Add local firmware builds and GitHub release publishing"
-git push personal MeshCore-v1.18-loraota
+git push personal main
 gh auth status
 ```
 
@@ -46,11 +46,11 @@ Choose a NEW tag name for each release. Example, from the repository root:
 
 ```sh
 git status --short
-git tag -a meshcore-v1.18-loraota-1 -m "MeshCore LoRa OTA release 1"
-git push personal MeshCore-v1.18-loraota
-git push personal meshcore-v1.18-loraota-1
+git tag -a meshcore-v1.18-loraota-2.7.1 -m "MeshCore LoRa OTA v2.7.1"
+git push personal main
+git push personal meshcore-v1.18-loraota-2.7.1
 
-make release-build RELEASE_TAG=meshcore-v1.18-loraota-1
+make release-build RELEASE_TAG=meshcore-v1.18-loraota-2.7.1
 ```
 
 The tag must identify the source commit being built. If that example tag already
@@ -64,7 +64,7 @@ settings remain the operator's responsibility. Do not embed local Wi-Fi password
 The complete output is staged in:
 
 ```text
-../../firmware/releases/meshcore-v1.18-loraota-1/
+../../firmware/releases/meshcore-v1.18-loraota-2.7.1/
 ```
 
 It contains selected firmware files, `SHA256SUMS.txt`, `build-manifest.json` and
@@ -72,6 +72,12 @@ It contains selected firmware files, `SHA256SUMS.txt`, `build-manifest.json` and
 PlatformIO version, environments, asset sizes and hashes. Version variables
 control output filenames; they do not automatically change firmware-internal
 version strings. Keep source version definitions consistent with release notes.
+
+If `docs/releases/<RELEASE_TAG>.md` exists and is tracked by Git, its contents
+are appended to the generated release notes before checksums are calculated.
+This supplies the change summary and per-file descriptions to the public GitHub
+release without editing staged files. Write and commit those notes before the
+build; do not edit staged RELEASE_NOTES.md or SHA256SUMS.txt afterward.
 
 A build failure stops staging, removes the incomplete temporary directory, and
 uploads nothing. An existing complete release directory is never overwritten.
@@ -81,7 +87,7 @@ PlatformIO outputs, so they take longer than ordinary incremental builds.
 Inspect/test the binaries. When ready to publish:
 
 ```sh
-make release-publish RELEASE_TAG=meshcore-v1.18-loraota-1
+make release-publish RELEASE_TAG=meshcore-v1.18-loraota-2.7.1
 ```
 
 This command explicitly authorizes public publication. It:
