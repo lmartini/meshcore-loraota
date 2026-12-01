@@ -899,6 +899,88 @@
   
 
     
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_22" >
+        
+          
+          <label class="md-nav__link" for="__nav_22" id="__nav_22_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Releases
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_22_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_22">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Releases
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/meshcore-v1.18-loraota-2.7.1/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Meshcore v1.18 loraota 2.7.1
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
   </ul>
 </nav>
                   </div>
@@ -1048,8 +1130,8 @@ Ordinary <code>make</code> and <code>make install</code> never contact GitHub.</
 </tbody>
 </table>
 <p><code>release-build</code> uses the same environment/filename definitions as <code>install</code>,
-including four application BINs extracted from the existing nRF52 DFU ZIPs.
-With the supplied Makefile this produces 17 firmware assets from 13 environments.
+including five application BINs extracted from the existing nRF52 DFU ZIPs.
+With the supplied Makefile this produces 18 firmware assets from 13 environments.
 It does not scan an existing firmware directory or include unrelated old images.
 Builds are sequential, preserving the original dependency-sharing behavior.</p>
 <h2 id="one-time-setup">One-time setup</h2>
@@ -1060,7 +1142,7 @@ The default PIO executable remains <code>~/.venvs/meshcore/bin/pio</code>.</p>
 <pre><code class="language-sh">git add Makefile tools/firmware_release.py docs/firmware-releases.md tests/firmware_release/test_release.py
 git diff --cached --stat
 git commit -m &quot;Add local firmware builds and GitHub release publishing&quot;
-git push personal MeshCore-v1.18-loraota
+git push personal main
 gh auth status
 </code></pre>
 <p>GitHub CLI uses an existing <code>GH_TOKEN</code> or <code>GITHUB_TOKEN</code> when present. The account
@@ -1071,11 +1153,11 @@ Never put credentials in the Makefile, release notes or source files.</p>
 <h2 id="build-and-publish-a-version">Build and publish a version</h2>
 <p>Choose a NEW tag name for each release. Example, from the repository root:</p>
 <pre><code class="language-sh">git status --short
-git tag -a meshcore-v1.18-loraota-1 -m &quot;MeshCore LoRa OTA release 1&quot;
-git push personal MeshCore-v1.18-loraota
-git push personal meshcore-v1.18-loraota-1
+git tag -a meshcore-v1.18-loraota-2.7.1 -m &quot;MeshCore LoRa OTA v2.7.1&quot;
+git push personal main
+git push personal meshcore-v1.18-loraota-2.7.1
 
-make release-build RELEASE_TAG=meshcore-v1.18-loraota-1
+make release-build RELEASE_TAG=meshcore-v1.18-loraota-2.7.1
 </code></pre>
 <p>The tag must identify the source commit being built. If that example tag already
 exists, choose the next unused release number; do not move a published tag.
@@ -1085,19 +1167,24 @@ checkout. Normal ignored PlatformIO build files are not considered source edits.
 This is not a hermetic build: external toolchains, ignored files and environment
 settings remain the operator's responsibility. Do not embed local Wi-Fi passwords.</p>
 <p>The complete output is staged in:</p>
-<pre><code class="language-text">../../firmware/releases/meshcore-v1.18-loraota-1/
+<pre><code class="language-text">../../firmware/releases/meshcore-v1.18-loraota-2.7.1/
 </code></pre>
 <p>It contains selected firmware files, <code>SHA256SUMS.txt</code>, <code>build-manifest.json</code> and
 <code>RELEASE_NOTES.md</code>. The manifest records the source commit, UTC build time,
 PlatformIO version, environments, asset sizes and hashes. Version variables
 control output filenames; they do not automatically change firmware-internal
 version strings. Keep source version definitions consistent with release notes.</p>
+<p>If <code>docs/releases/&lt;RELEASE_TAG&gt;.md</code> exists and is tracked by Git, its contents
+are appended to the generated release notes before checksums are calculated.
+This supplies the change summary and per-file descriptions to the public GitHub
+release without editing staged files. Write and commit those notes before the
+build; do not edit staged RELEASE_NOTES.md or SHA256SUMS.txt afterward.</p>
 <p>A build failure stops staging, removes the incomplete temporary directory, and
 uploads nothing. An existing complete release directory is never overwritten.
 Normal <code>make install</code> output is left intact. Release builds clean the selected
 PlatformIO outputs, so they take longer than ordinary incremental builds.</p>
 <p>Inspect/test the binaries. When ready to publish:</p>
-<pre><code class="language-sh">make release-publish RELEASE_TAG=meshcore-v1.18-loraota-1
+<pre><code class="language-sh">make release-publish RELEASE_TAG=meshcore-v1.18-loraota-2.7.1
 </code></pre>
 <p>This command explicitly authorizes public publication. It:</p>
 <ol>

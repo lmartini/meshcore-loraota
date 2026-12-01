@@ -1,0 +1,42 @@
+REPEATER AND SENSOR CLI REBOOT ACKNOWLEDGMENT
+
+Commands: reboot, clkreboot
+
+Example reply:
+  OK reboot in 5s; requested=2026-11-29T20:15:30Z
+
+The timestamp is the device's RTC time in UTC, captured when it accepts the
+command. It is only as accurate as the device clock. The five-second timer uses
+millis(), so clock corrections cannot change the reboot deadline.
+
+Both roles continue their normal loop during the five-second grace period,
+allowing the acknowledgment to be queued and transmitted through the normal CLI
+reply path. Legacy remote CLI, negotiated RCLI and local USB/serial CLI all use
+the same handler. The repeater's Ethernet CLI also uses this handler.
+
+Reboot is unconditional on the first loop iteration at/after five seconds. It
+is not configurable, does not happen early after a successful transmission,
+and is not cancelled or postponed by failed allocation, failed transmission,
+a missing peer acknowledgment, or duplicate reboot commands. A transmission
+still in progress at the deadline can be interrupted by the reboot. This is the
+explicit fixed-deadline policy, not a guarantee of remote message delivery.
+
+Duplicate reboot/clkreboot commands report the original request timestamp and
+leave the original deadline and command type unchanged. clkreboot acknowledges
+using the current clock, then applies the existing clock-reset value immediately
+before reboot. Remote commands still require administrator access.
+
+Scope: simple_repeater and simple_sensor only, across their board targets.
+No bootloader, companion, room-server, radio protocol, or persistent preferences
+change is required. Rebuild and install the affected application firmware.
+
+Implementation: src/helpers/CLIReboot.h plus each role's handleCommand()/loop().
+The fixed duration is the 5000u comparison in CLIReboot::due(). It is not a
+build flag or saved setting.
+
+Native tests:
+  sh tests/cli_reboot/run.sh
+
+After deployment, verify a remote reboot reply and an approximately five-second
+restart, then verify serial reboot. Test duplicate requests within the window;
+the restart must still occur five seconds after the original accepted command.
