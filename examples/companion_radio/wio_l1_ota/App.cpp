@@ -159,7 +159,16 @@ static void scanFiles() {
   qsort(files,file_count,sizeof(files[0]),[](const void* a,const void* b){return strcasecmp((const char*)a,(const char*)b);});
 }
 static constexpr unsigned LIST_ROWS=4;
-static void line(int y,const char* s){display.drawTextEllipsized(0,y,128,s);}
+// paint() uses the OLED's fixed 6-pixel character cells at text size 1.
+// getTextWidth() measures wrapped bounds, so a long string can appear to fit.
+// Clip before drawing: never allow a device name to wrap onto the speed row.
+static void line(int y,const char* s,int width=128){
+  char row[128/6+1]{};
+  unsigned columns=width>0?unsigned(width)/6:0;
+  if(columns>sizeof(row)-1)columns=sizeof(row)-1;
+  display.translateUTF8ToBlocks(row,s,columns+1);
+  display.drawTextLeftAlign(0,y,row);
+}
 // Bounded viewport: never pass an entire long filename to the ellipsis renderer.
 // Keep the original bytes for opening; unsupported display characters become '?'.
 static void filenameLine(int y,const char* name,unsigned offset,bool selectedRow){
@@ -174,7 +183,7 @@ static void filenameLine(int y,const char* name,unsigned offset,bool selectedRow
     row[out]=0;
     if(display.getTextWidth(row)>128){row[--out]=0;break;}
   }
-  display.drawTextLeftAlign(0,y,row);
+  line(y,row);
 }
 static void paint(){
   last_paint=millis();display.turnOn();display.startFrame();display.setTextSize(1);display.setColor(UIColor::primary_txt);
@@ -196,7 +205,7 @@ static void paint(){
         else{auto& s=seen[i];snprintf(text,sizeof(text),"%c%02x%02x %s",i==selected?'>':' ',s.id[0],s.id[1],s.entry<0?"NO KEY":entries[s.entry].name);}
         int y=18+9*(i%LIST_ROWS);
         if(screen==Screen::Targets){char rssi[12];snprintf(rssi,sizeof(rssi),"%ld",lroundf(seen[i].rssi));
-          int w=display.getTextWidth(rssi);display.drawTextEllipsized(0,y,124-w,text);display.drawTextRightAlign(128,y,rssi);
+          int w=display.getTextWidth(rssi);line(y,text,124-w);display.drawTextRightAlign(128,y,rssi);
         }else line(y,text);
       }line(56,notice[0]?notice:"Press OK; BTN back");break;
     }

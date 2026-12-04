@@ -42,7 +42,7 @@
 #endif
 
 #ifndef FIRMWARE_VERSION
-  #define FIRMWARE_VERSION   "v1.18.0-LoraOTA-RLY-v2.7.1"
+  #define FIRMWARE_VERSION   "v1.18.0-LoraOTA-v2.7.2"
 #endif
 
 #define FIRMWARE_ROLE "sensor"

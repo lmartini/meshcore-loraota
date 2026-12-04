@@ -60,6 +60,7 @@ protected:
   #else
   EnvironmentSensorManager(){};
   #endif
+  bool handleDiagnosticCommand(const char* command, char* reply, size_t size) override;
   bool begin() override;
   bool querySensors(uint8_t requester_permissions, CayenneLPP& telemetry) override;
   #if ENV_INCLUDE_GPS || defined(ENV_INCLUDE_BME680_BSEC)

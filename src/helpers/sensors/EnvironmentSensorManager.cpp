@@ -849,6 +849,46 @@ bool EnvironmentSensorManager::querySensors(uint8_t requester_permissions, Cayen
 }
 
 
+// Use the same I2C bus as sensor discovery. These commands never initialize,
+// reset, or reconfigure a sensor; INA status reports the startup detection result.
+bool EnvironmentSensorManager::handleDiagnosticCommand(const char* command, char* reply, size_t size) {
+  if (strcmp(command, "ina status") == 0) {
+#if defined(RAK_SENSOR_IO_AUTO_INA)
+    snprintf(reply, size, "power=%s channels=%u CH2%s CH3%s CH4%s",
+             getPowerMonitorName(), (unsigned)getPowerMonitorChannels(),
+             powerMonitorChannelAvailable(2) ? ":ok" : ":none",
+             powerMonitorChannelAvailable(3) ? ":ok" : ":none",
+             powerMonitorChannelAvailable(4) ? ":ok" : ":none");
+#else
+    snprintf(reply, size, "INA auto-identification not enabled in this build");
+#endif
+    return true;
+  }
+  if (strcmp(command, "bme status") == 0) {
+    TwoWire* wire = TELEM_WIRE;
+    uint8_t ids[2] = {0xFF, 0xFF};
+    for (uint8_t i = 0; i < 2; ++i) {
+      const uint8_t address = 0x76 + i;
+      wire->beginTransmission(address);
+      wire->write(0xD0); // Bosch chip ID register (read only).
+      if (wire->endTransmission(false) == 0 &&
+          wire->requestFrom(address, (uint8_t)1) == 1) {
+        ids[i] = (uint8_t)wire->read();
+      }
+    }
+#if defined(RAK_BOARD) && defined(NRF52_PLATFORM)
+    snprintf(reply, size, "BME 76=0x%02X 77=0x%02X pwrdir=%lu pwrout=%lu",
+             (unsigned)ids[0], (unsigned)ids[1],
+             (unsigned long)((NRF_P1->DIR >> 2) & 1UL),
+             (unsigned long)((NRF_P1->OUT >> 2) & 1UL));
+#else
+    snprintf(reply, size, "BME 76=0x%02X 77=0x%02X", (unsigned)ids[0], (unsigned)ids[1]);
+#endif
+    return true;
+  }
+  return false;
+}
+
 int EnvironmentSensorManager::getNumSettings() const {
   int settings = 0;
   #if ENV_INCLUDE_GPS

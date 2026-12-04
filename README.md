@@ -25,8 +25,8 @@ remaining differences. Integration and testing may take time; a new upstream
 release does not mean an immediately available fork build.
 
 The published development branch is `main`. Release tags identify the upstream
-baseline and fork version; the application release tag for v2.7.1 is
-`meshcore-v1.18-loraota-2.7.1`. Future baseline updates will be identified in
+baseline and fork version; the application release tag for v2.7.2 is
+`meshcore-v1.18-loraota-2.7.2`. Future baseline updates will be identified in
 release notes.
 
 ## What this fork adds
@@ -60,7 +60,8 @@ on every device or every role. See the [fork guide](docs/fork-guide.md).
 | --- | --- |
 | Choose firmware, build, and use custom features | [Fork guide](docs/fork-guide.md) |
 | Build and publish firmware releases | [Release workflow](docs/firmware-releases.md) |
-| Review v2.7.1 changes by file | [v2.7.1 release notes](docs/releases/meshcore-v1.18-loraota-2.7.1.md) |
+| Review v2.7.2 changes by file | [v2.7.2 release notes](docs/releases/meshcore-v1.18-loraota-2.7.2.md) |
+| Check repeater INA/BME sensors | [Sensor diagnostics](docs/repeater-sensor-diagnostics.md) |
 | Reboot a repeater or sensor | [CLI reboot behavior](docs/cli_reboot.txt) |
 | Update a receiver over direct radio | [LoRa OTA receiver guide](docs/lora-ota.md) |
 | Use E290 companion sender and configure Wi-Fi | [E290 companion guide](docs/e290-companion-ota.md) |

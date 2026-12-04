@@ -46,11 +46,12 @@ Choose a NEW tag name for each release. Example, from the repository root:
 
 ```sh
 git status --short
-git tag -a meshcore-v1.18-loraota-2.7.1 -m "MeshCore LoRa OTA v2.7.1"
-git push personal main
-git push personal meshcore-v1.18-loraota-2.7.1
+make release-build RELEASE_TAG=meshcore-v1.18-loraota-2.7.2
 
-make release-build RELEASE_TAG=meshcore-v1.18-loraota-2.7.1
+# Only after all builds succeed, tag the same source commit:
+git tag -a meshcore-v1.18-loraota-2.7.2 -m "MeshCore LoRa OTA v2.7.2"
+git push personal main
+git push personal meshcore-v1.18-loraota-2.7.2
 ```
 
 The tag must identify the source commit being built. If that example tag already
@@ -64,7 +65,7 @@ settings remain the operator's responsibility. Do not embed local Wi-Fi password
 The complete output is staged in:
 
 ```text
-../../firmware/releases/meshcore-v1.18-loraota-2.7.1/
+../../firmware/releases/meshcore-v1.18-loraota-2.7.2/
 ```
 
 It contains selected firmware files, `SHA256SUMS.txt`, `build-manifest.json` and
@@ -87,7 +88,7 @@ PlatformIO outputs, so they take longer than ordinary incremental builds.
 Inspect/test the binaries. When ready to publish:
 
 ```sh
-make release-publish RELEASE_TAG=meshcore-v1.18-loraota-2.7.1
+make release-publish RELEASE_TAG=meshcore-v1.18-loraota-2.7.2
 ```
 
 This command explicitly authorizes public publication. It:

@@ -17,6 +17,8 @@ public:
   SensorManager() { node_lat = 0; node_lon = 0; node_altitude = 0; }
   virtual bool begin() { return false; }
   virtual bool querySensors(uint8_t requester_permissions, CayenneLPP& telemetry) { return false; }
+  // Read-only diagnostics; unsupported sensor managers retain their existing behavior.
+  virtual bool handleDiagnosticCommand(const char*, char*, size_t) { return false; }
   virtual void loop() { }
   virtual int getNumSettings() const { return 0; }
   virtual const char* getSettingName(int i) const { return NULL; }

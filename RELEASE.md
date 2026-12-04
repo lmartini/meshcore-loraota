@@ -2,23 +2,23 @@
 
 Use the local build/publish workflow described in
 [docs/firmware-releases.md](docs/firmware-releases.md). The fork repository is
-`lmartini/meshcore-loraota`, its development branch is `main`, and the v2.7.1
-application release tag is `meshcore-v1.18-loraota-2.7.1`.
+`lmartini/meshcore-loraota`, its development branch is `main`, and the v2.7.2
+application release tag is `meshcore-v1.18-loraota-2.7.2`.
 
 Commit all intended changes, including the version definitions and
-[per-file release notes](docs/releases/meshcore-v1.18-loraota-2.7.1.md), then build:
+[per-file release notes](docs/releases/meshcore-v1.18-loraota-2.7.2.md), then build:
 
 ```sh
-make release-build RELEASE_TAG=meshcore-v1.18-loraota-2.7.1
+make release-build RELEASE_TAG=meshcore-v1.18-loraota-2.7.2
 ```
 
 After a successful build, tag that same commit and publish:
 
 ```sh
-git tag -a meshcore-v1.18-loraota-2.7.1 -m "MeshCore LoRa OTA v2.7.1"
+git tag -a meshcore-v1.18-loraota-2.7.2 -m "MeshCore LoRa OTA v2.7.2"
 git push personal main
-git push personal meshcore-v1.18-loraota-2.7.1
-make release-publish RELEASE_TAG=meshcore-v1.18-loraota-2.7.1
+git push personal meshcore-v1.18-loraota-2.7.2
+make release-publish RELEASE_TAG=meshcore-v1.18-loraota-2.7.2
 ```
 
 The helper verifies the source tag and downloaded assets before making the

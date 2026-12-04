@@ -191,6 +191,13 @@ void CommonCLI::handleCommand(uint32_t sender_timestamp, char* command, char* re
       return;
     }
 
+    if (strcmp(command, "ina status") == 0 || strcmp(command, "bme status") == 0) {
+      if (!_sensors->handleDiagnosticCommand(command, reply, 160)) {
+        strcpy(reply, "ERR sensor diagnostics not available in this build");
+      }
+      return;
+    }
+
     if (memcmp(command, "poweroff", 8) == 0 || memcmp(command, "shutdown", 8) == 0) {
       _board->powerOff();  // doesn't return
     } else if (memcmp(command, "reboot", 6) == 0) {
