@@ -52,38 +52,69 @@ static unsigned long userBtnDownAt = 0;
 
 void setup() {
   Serial.begin(115200);
+#if defined(MESH_DEBUG) && defined(NRF52_PLATFORM)
+  const TickType_t usb_start = xTaskGetTickCount();
+  do {
+    radio_startup::debugFeedInternalWatchdog();
+    delay(10);
+  } while (!Serial && (TickType_t)(xTaskGetTickCount() - usb_start) < pdMS_TO_TICKS(20000));
+  radio_startup::debugTrace("BOOT: setup entered");
+#endif
   delay(1000);
 
+#if defined(MESH_DEBUG) && defined(NRF52_PLATFORM)
+  radio_startup::debugTrace("BOOT: beginBoard starting");
+#endif
   radio_startup::beginBoard();
+#if defined(MESH_DEBUG) && defined(NRF52_PLATFORM)
+  radio_startup::debugTrace("BOOT: beginBoard complete");
+#endif
 #ifdef MESHCORE_ESP32_LORA_OTA
   esp32_lora_ota::bootRecovery();
 #endif
 #if defined(RUNTIME_BATTERY_PROTECTION) && defined(NRF52_POWER_MANAGEMENT) && !defined(ETHERNET_ENABLED)
   // Restore battery settings before radio startup. InternalFS.begin() is
   // idempotent; the normal IdentityStore setup below remains unchanged.
+#if defined(MESH_DEBUG) && defined(NRF52_PLATFORM)
+  radio_startup::debugTrace("BOOT: battery settings filesystem starting");
+#endif
   if (InternalFS.begin()) {
     battery_guard.begin(&InternalFS);
   } else {
     Serial.println("Battery: unable to mount settings, using compiled defaults");
   }
   battery_guard.setMonitorPower(prepareBatteryMonitor);
+#if defined(MESH_DEBUG) && defined(NRF52_PLATFORM)
+  radio_startup::debugTrace("BOOT: battery recovery gate starting");
+#endif
   if (!battery_guard.externalSource()) battery_guard.waitForRecovery(radio_startup::feedStartupWatchdogs);
+#if defined(MESH_DEBUG) && defined(NRF52_PLATFORM)
+  radio_startup::debugTrace("BOOT: battery recovery gate returned");
+#endif
 #endif
 
 #ifdef HAS_EXTERNAL_WATCHDOG
   external_watchdog.begin();
 #endif
 
-#if defined(MESH_DEBUG) && defined(NRF52_PLATFORM)
-  // give some extra time for serial to settle so
-  // boot debug messages can be seen on terminal
-  delay(5000);
-#endif
 
+#if defined(MESH_DEBUG) && defined(NRF52_PLATFORM)
+  radio_startup::debugTrace("BOOT: beginRadio starting");
+#endif
 #if defined(RUNTIME_BATTERY_PROTECTION) && defined(NRF52_POWER_MANAGEMENT) && !defined(ETHERNET_ENABLED)
+#if defined(EBYTE_E22_900M33S)
+  // The boosted supply/CPU ADC cannot qualify this target's cell voltage.
+  // The INA guard alone controls protection; missing INA is warning-only.
+  if (!battery_guard.settings().enabled) Serial.println("Battery: protection disabled; enable with battery.protect on");
+  radio_startup::beginRadio(qualifyExternalBattery, true);
+#else
   radio_startup::beginRadio(qualifyExternalBattery, battery_guard.externalSource());
+#endif
 #else
   radio_startup::beginRadio();
+#endif
+#if defined(MESH_DEBUG) && defined(NRF52_PLATFORM)
+  radio_startup::debugTrace("BOOT: beginRadio complete");
 #endif
 
 #ifdef DISPLAY_CLASS
@@ -99,11 +130,23 @@ void setup() {
 #endif
 
 
+#if defined(MESH_DEBUG) && defined(NRF52_PLATFORM)
+  radio_startup::debugTrace("BOOT: RNG starting");
+#endif
   fast_rng.begin(radio_driver.getRngSeed());
+#if defined(MESH_DEBUG) && defined(NRF52_PLATFORM)
+  radio_startup::debugTrace("BOOT: RNG complete");
+#endif
 
   FILESYSTEM* fs;
 #if defined(NRF52_PLATFORM) || defined(STM32_PLATFORM)
+#if defined(MESH_DEBUG) && defined(NRF52_PLATFORM)
+  radio_startup::debugTrace("BOOT: identity filesystem starting");
+#endif
   InternalFS.begin();
+#if defined(MESH_DEBUG) && defined(NRF52_PLATFORM)
+  radio_startup::debugTrace("BOOT: identity filesystem returned");
+#endif
   fs = &InternalFS;
   IdentityStore store(InternalFS, "");
 #elif defined(ESP32)
@@ -117,6 +160,9 @@ void setup() {
   store.begin();
 #else
   #error "need to define filesystem"
+#endif
+#if defined(MESH_DEBUG) && defined(NRF52_PLATFORM)
+  radio_startup::debugTrace("BOOT: identity load starting");
 #endif
   if (!store.load("_main", the_mesh.self_id)) {
     MESH_DEBUG_PRINTLN("Generating new keypair");
@@ -136,7 +182,13 @@ void setup() {
   ethernet_command[0] = 0;
 #endif
 
+#if defined(MESH_DEBUG) && defined(NRF52_PLATFORM)
+  radio_startup::debugTrace("BOOT: sensors.begin starting");
+#endif
   sensors.begin();
+#if defined(MESH_DEBUG) && defined(NRF52_PLATFORM)
+  radio_startup::debugTrace("BOOT: sensors.begin complete");
+#endif
 
 #if defined(RAK_4631) && !defined(RAK_3401)
 // Enable WisBlock switched 3.3V supply
@@ -150,7 +202,13 @@ void setup() {
   pinMode(WB_SW1, INPUT_PULLUP);
 #endif
   
+#if defined(MESH_DEBUG) && defined(NRF52_PLATFORM)
+  radio_startup::debugTrace("BOOT: mesh.begin starting");
+#endif
   the_mesh.begin(fs);
+#if defined(MESH_DEBUG) && defined(NRF52_PLATFORM)
+  radio_startup::debugTrace("BOOT: mesh.begin complete");
+#endif
 
 #ifdef DISPLAY_CLASS
 #ifdef XIAO_S3_EXPANSION_OLED
@@ -168,10 +226,23 @@ void setup() {
   the_mesh.sendSelfAdvertisement(16000, false);
 #endif
 
+#if defined(MESH_DEBUG) && defined(NRF52_PLATFORM)
+  radio_startup::debugTrace("BOOT: onBootComplete starting");
+#endif
   board.onBootComplete();
+#if defined(MESH_DEBUG) && defined(NRF52_PLATFORM)
+  radio_startup::debugTrace("BOOT: setup complete");
+#endif
 }
 
 void loop() {
+#if defined(MESH_DEBUG) && defined(NRF52_PLATFORM)
+  static bool cli_reported = false;
+  if (!cli_reported && Serial) {
+    cli_reported = true;
+    radio_startup::debugTrace("BOOT: CLI loop entered");
+  }
+#endif
   // Handle Serial CLI
   int len = strlen(command);
   // `command` must stay NUL-terminated within its bounds. If it ever isn't,

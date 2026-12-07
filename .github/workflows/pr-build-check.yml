@@ -36,6 +36,9 @@ jobs:
           - RAK_4631_repeater_ethernet
           - RAK_4631_room_server
           - RAK_4631_room_server_ethernet
+          # Standard ProMicro regression plus external-PA E22-M33S
+          - ProMicro_repeater
+          - ProMicro_E22_900M33S_repeater
           # RP2040
           - PicoW_repeater
           # STM32
@@ -53,6 +56,10 @@ jobs:
 
       - name: Setup Build Environment
         uses: ./.github/actions/setup-build-environment
+
+      - name: Test E22-M33S power guard
+        if: matrix.environment == 'ProMicro_E22_900M33S_repeater'
+        run: python3 variants/promicro/tests/test_e22_m33s_power.py
 
       - name: Build ${{ matrix.environment }}
         run: pio run -e ${{ matrix.environment }}

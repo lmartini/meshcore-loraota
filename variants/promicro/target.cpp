@@ -24,7 +24,13 @@ AutoDiscoverRTCClock rtc_clock(fallback_clock);
 #endif
 
 bool radio_init() {
+#if defined(MESH_DEBUG) && defined(NRF52_PLATFORM)
+  if (Serial) { Serial.println("BOOT: RTC I2C discovery starting"); delay(20); }
+#endif
   rtc_clock.begin(Wire);
+#if defined(MESH_DEBUG) && defined(NRF52_PLATFORM)
+  if (Serial) { Serial.println("BOOT: RTC discovery returned; SX1262 std_init starting"); delay(20); }
+#endif
   
   return radio.std_init(&SPI);
 }
