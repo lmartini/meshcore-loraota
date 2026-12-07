@@ -825,6 +825,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../repeater-sensor-diagnostics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Repeater sensor identification and diagnostics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../runtime_battery_protection/" class="md-nav__link">
         
   
@@ -914,10 +941,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_22" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_23" >
         
           
-          <label class="md-nav__link" for="__nav_22" id="__nav_22_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_23" id="__nav_23_label" tabindex="0">
             
   
   
@@ -935,8 +962,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_22_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_22">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_23_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_23">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -961,6 +988,34 @@
     
   
     Meshcore v1.18 loraota 2.7.1
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/meshcore-v1.18-loraota-2.7.2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Meshcore v1.18 loraota 2.7.2
   
 
     
@@ -1153,11 +1208,12 @@ Never put credentials in the Makefile, release notes or source files.</p>
 <h2 id="build-and-publish-a-version">Build and publish a version</h2>
 <p>Choose a NEW tag name for each release. Example, from the repository root:</p>
 <pre><code class="language-sh">git status --short
-git tag -a meshcore-v1.18-loraota-2.7.1 -m &quot;MeshCore LoRa OTA v2.7.1&quot;
-git push personal main
-git push personal meshcore-v1.18-loraota-2.7.1
+make release-build RELEASE_TAG=meshcore-v1.18-loraota-2.7.2
 
-make release-build RELEASE_TAG=meshcore-v1.18-loraota-2.7.1
+# Only after all builds succeed, tag the same source commit:
+git tag -a meshcore-v1.18-loraota-2.7.2 -m &quot;MeshCore LoRa OTA v2.7.2&quot;
+git push personal main
+git push personal meshcore-v1.18-loraota-2.7.2
 </code></pre>
 <p>The tag must identify the source commit being built. If that example tag already
 exists, choose the next unused release number; do not move a published tag.
@@ -1167,7 +1223,7 @@ checkout. Normal ignored PlatformIO build files are not considered source edits.
 This is not a hermetic build: external toolchains, ignored files and environment
 settings remain the operator's responsibility. Do not embed local Wi-Fi passwords.</p>
 <p>The complete output is staged in:</p>
-<pre><code class="language-text">../../firmware/releases/meshcore-v1.18-loraota-2.7.1/
+<pre><code class="language-text">../../firmware/releases/meshcore-v1.18-loraota-2.7.2/
 </code></pre>
 <p>It contains selected firmware files, <code>SHA256SUMS.txt</code>, <code>build-manifest.json</code> and
 <code>RELEASE_NOTES.md</code>. The manifest records the source commit, UTC build time,
@@ -1184,7 +1240,7 @@ uploads nothing. An existing complete release directory is never overwritten.
 Normal <code>make install</code> output is left intact. Release builds clean the selected
 PlatformIO outputs, so they take longer than ordinary incremental builds.</p>
 <p>Inspect/test the binaries. When ready to publish:</p>
-<pre><code class="language-sh">make release-publish RELEASE_TAG=meshcore-v1.18-loraota-2.7.1
+<pre><code class="language-sh">make release-publish RELEASE_TAG=meshcore-v1.18-loraota-2.7.2
 </code></pre>
 <p>This command explicitly authorizes public publication. It:</p>
 <ol>
