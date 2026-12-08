@@ -21,6 +21,10 @@ public:
 #endif
 
   void begin() {
+#if defined(SEEED_XIAO_S3) && defined(XIAO_S3_GROVE_RELAY)
+    // Establish OFF before radio startup/retry and filesystem initialization.
+    xiao_grove_relay::begin();
+#endif
     ESP32Board::begin();
   }
 
@@ -28,11 +32,4 @@ public:
     return "Xiao S3 WIO";
   }
 
-#if defined(SEEED_XIAO_S3) && defined(XIAO_S3_GROVE_RELAY)
-  void begin() {
-    // Establish OFF before radio startup/retry and filesystem initialization.
-    xiao_grove_relay::begin();
-    ESP32Board::begin();
-  }
-#endif
 };
