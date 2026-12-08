@@ -69,7 +69,12 @@ Native checks completed on the merged source:
 Address/undefined-behavior sanitizer tests use `ASAN_OPTIONS=detect_leaks=0`
 because leak scanning is unavailable under the execution environment's tracing.
 These tests use hardware mocks; they do not establish RF or physical-device
-behavior. Firmware build status is recorded in the accompanying validation log.
+behavior.
+
+All 13 firmware targets listed in the fork's Makefile built successfully with
+PlatformIO. Two additional environments also built: `ProMicro_E22_900M33S_repeater`
+and `Heltec_E290_room_server`. The bundle's `VALIDATION.txt` records per-target
+flash usage. No hardware was flashed or tested.
 
 ## Install and promote
 
