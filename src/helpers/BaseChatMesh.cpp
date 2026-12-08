@@ -244,11 +244,15 @@ void BaseChatMesh::onPeerDataRecv(mesh::Packet* packet, uint8_t type, int sender
     data[len] = 0; // need to make a C string again, with null terminator
 
     size_t text_ofs = (flags == TXT_TYPE_SIGNED_PLAIN) ? 9 : 5;   // signed text starts after 4-byte sender prefix
-    bool validText = len >= text_ofs && mesh::isValidUtf8TextAndPadding(&data[text_ofs], len - text_ofs);
+    bool validText;
 #ifdef RCLI
-    if (flags == TXT_TYPE_CLI_DATA || flags == TXT_TYPE_CLI_COMMAND)
+    // The companion accepts trailers only on replies. Servers validate requests
+    // with their separate authenticated RCLI session handler.
+    if (flags == TXT_TYPE_CLI_DATA)
       validText = rcli::validTextPayload(data, len, text_ofs);
+    else
 #endif
+      validText = len >= text_ofs && mesh::isValidUtf8TextAndPadding(&data[text_ofs], len - text_ofs);
     if (!validText) {
       MESH_DEBUG_PRINTLN("onPeerDataRecv: invalid text payload!");
     } else if (flags == TXT_TYPE_PLAIN) {

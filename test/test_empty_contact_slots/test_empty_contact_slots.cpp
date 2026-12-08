@@ -96,6 +96,7 @@ class TestChatMesh : public BaseChatMesh {
 public:
   int messages_received = 0;
   int replies_received = 0;
+  int commands_received = 0;
   std::string last_reply;
 
   TestChatMesh(mesh::Radio& radio, mesh::MillisecondClock& ms, mesh::RNG& rng,
@@ -111,7 +112,7 @@ public:
   void onCommandDataRecv(const ContactInfo&, mesh::Packet*, uint32_t, const char* text) override {
     ++replies_received; last_reply = text;
   }
-  void onCLICommandRecv(const ContactInfo&, mesh::Packet*, uint32_t, const char*, char*) override {}
+  void onCLICommandRecv(const ContactInfo&, mesh::Packet*, uint32_t, const char*, char*) override { ++commands_received; }
   void onSignedMessageRecv(const ContactInfo&, mesh::Packet*, uint32_t, const uint8_t*, const char*) override {}
   void onChannelMessageRecv(const mesh::GroupChannel&, mesh::Packet*, uint32_t, const char*) override {}
   uint8_t onContactRequest(const ContactInfo&, uint32_t, const uint8_t*, uint8_t, uint8_t*) override { return 0; }
@@ -308,6 +309,9 @@ TEST(ReliableCLI, LegacyReplyAcceptedButBinaryTrailerNotAllowedInChat) {
   chat.receive();
   EXPECT_EQ(0, chat.chat.messages_received);
   EXPECT_EQ(0, chat.mgr.queued);
+  chat.data[4] = TXT_TYPE_CLI_COMMAND << 2;
+  chat.receive();
+  EXPECT_EQ(0, chat.chat.commands_received);
 }
 #endif
 
