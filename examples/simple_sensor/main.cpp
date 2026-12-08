@@ -30,8 +30,6 @@ void loop() { lora_sender::loop(); }
 #include <string.h>
 
 #ifdef DISPLAY_CLASS
-  #include "UITask.h"
-  static UITask ui_task(display);
 #ifdef XIAO_S3_EXPANSION_OLED
   static bool display_ready = false;
 #endif
@@ -386,7 +384,7 @@ void setup() {
 #ifdef XIAO_S3_EXPANSION_OLED
   if (display_ready)
 #endif
-  ui_task.begin(the_mesh.getNodePrefs(), FIRMWARE_BUILD_DATE, FIRMWARE_VERSION);
+  ui_task.begin(the_mesh.getNodePrefs(), FIRMWARE_BUILD_DATE, FIRMWARE_VERSION, "< Sensor >");
 #endif
 
   // send out initial zero hop Advertisement to the mesh

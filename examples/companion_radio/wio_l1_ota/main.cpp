@@ -15,7 +15,6 @@ MultiSerialInterface interface_manager;
 SerialBLEInterface bluetooth_interface;
 CustomLFS ExtraFS(0xD4000,0x19000,128);
 DataStore store(InternalFS,ExtraFS,rtc_clock);
-UITask ui_task(&board,&interface_manager);
 StdRNG fast_rng;
 SimpleMeshTables tables;
 MyMesh the_mesh(radio_driver,fast_rng,rtc_clock,tables,store);
@@ -48,7 +47,7 @@ void setup(){
 #if ENV_INCLUDE_GPS == 1
   the_mesh.applyGpsPrefs();
 #endif
-  ui_task.begin(disp,&sensors,the_mesh.getNodePrefs());the_mesh.setListener(&ui_task);
+  ui_task.begin(disp,&sensors,the_mesh.getNodePrefs(),&interface_manager,&the_mesh,the_mesh.getBLEPin(),FIRMWARE_VERSION,FIRMWARE_BUILD_DATE);the_mesh.setListener(&ui_task);
   companion_ota::begin(the_mesh.getNodePrefs(),[](){ui_task.gotoHomeScreen();});
   board.onBootComplete();
 }

@@ -38,7 +38,7 @@ bool command(const char* text, char* reply, size_t capacity) {
   const uint8_t old_mode = prefs->connection_mode, old_enabled = prefs->wifi_enabled;
   prefs->connection_mode = next;
   if (next == WIFI) prefs->wifi_enabled = 1;
-  if (!the_mesh.savePrefs()) {
+  if (!the_mesh.savePrefsVerified()) {
     prefs->connection_mode = old_mode;
     prefs->wifi_enabled = old_enabled;
     snprintf(reply, capacity, "Error: settings not saved/verified; no restart");

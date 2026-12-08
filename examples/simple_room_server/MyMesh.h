@@ -7,8 +7,8 @@
 #include <helpers/ReliableCLIServer.h>
 #endif
 
-#if defined(NRF52_PLATFORM)
-#include <InternalFileSystem.h>
+#if defined(NRF52_PLATFORM) || defined(STM32_PLATFORM)
+  #include <InternalFileSystem.h>
 #elif defined(RP2040_PLATFORM)
 #include <LittleFS.h>
 #elif defined(ESP32)
@@ -24,6 +24,7 @@
 #include <helpers/CommonCLI.h>
 #include <helpers/StatsFormatHelper.h>
 #include <helpers/ClientACL.h>
+#include <helpers/ReplyEchoGuard.h>
 #include <helpers/RegionMap.h>
 #include <helpers/RoutingPolicy.h>
 #include <RTClib.h>
@@ -36,7 +37,7 @@
 #endif
 
 #ifndef FIRMWARE_VERSION
-#define FIRMWARE_VERSION "v1.18.0-env-r2.1"
+#define FIRMWARE_VERSION "v1.19.0-env-r2.1"
 #endif
 
 #ifndef LORA_FREQ
@@ -115,6 +116,7 @@ class MyMesh : public mesh::Mesh, public CommonCLICallbacks {
   TransportKeyStore key_store;
   RegionMap region_map, temp_map;
   ClientACL acl;
+  ReplyEchoGuard _reply_echo;
   CommonCLI _cli;
   unsigned long dirty_contacts_expiry;
   uint8_t reply_data[MAX_PACKET_PAYLOAD];
@@ -179,7 +181,16 @@ protected:
   void onAckRecv(mesh::Packet *packet, uint32_t ack_crc) override;
 
 #if ENV_INCLUDE_GPS == 1
-  void applyGpsPrefs() { sensors.setSettingValue("gps", _prefs.gps_enabled ? "1" : "0"); }
+  void applyGpsPrefs() {
+    if (sensors.getSettingByKey("gps_interval") != nullptr) {
+      // gps_interval was introduced only for EnvironmentSensorManager
+      // and has little interest ... kept only as a legacy
+      char interval[11];
+      snprintf(interval, sizeof(interval), "%lu", (unsigned long)_prefs.gps_interval);
+      sensors.setSettingValue("gps_interval", interval);
+    }
+    _prefs.getGpsPrefs()->apply(sensors);
+  }
 #endif
 
   void sendFloodReply(mesh::Packet *packet, unsigned long delay_millis, uint8_t path_hash_size);
@@ -232,6 +243,7 @@ public:
     }
     displayNamesDirty = true;
   }
+
 
   void sendLoginEnvironment(ClientInfo *client, uint8_t pathHashSize);
 

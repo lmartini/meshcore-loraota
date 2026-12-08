@@ -4,7 +4,7 @@
 #include "../lora_ota/Sessions.h"
 #include "../lora_ota/TransferClock.h"
 #include "../lora_ota/SessionToken.h"
-#include "../NodePrefs.h"
+#include <helpers/CompanionNodePrefs.h>
 #include "../DataStore.h"
 #include "Storage.h"
 #include "Settings.h"

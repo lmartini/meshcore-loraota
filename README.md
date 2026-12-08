@@ -1,7 +1,7 @@
 # MeshCore LoRa OTA
 
 An independently maintained MeshCore fork for direct radio firmware updates,
-remote sensors, and battery-powered repeaters. Based on MeshCore v1.18.0, with
+remote sensors, and battery-powered repeaters. Based on MeshCore v1.19.0, with
 custom companion senders and matching receiver integrations.
 
 This branch was developed for the high Colorado mountain environment. We have
@@ -24,10 +24,11 @@ notes will identify the upstream baseline, compatibility changes, and any
 remaining differences. Integration and testing may take time; a new upstream
 release does not mean an immediately available fork build.
 
-The published development branch is `main`. Release tags identify the upstream
-baseline and fork version; the application release tag for v2.7.2 is
-`meshcore-v1.18-loraota-2.7.2`. Future baseline updates will be identified in
-release notes.
+The published development branch is `main`. This source integrates upstream
+v1.19.0; see [integration notes](docs/upstream-v1.19-integration.md) for the
+migration and validation status. The existing `meshcore-v1.18-loraota-2.7.2`
+tag remains the v1.18-based release. New baseline builds must use a new tag;
+existing release tags and binaries are not replaced.
 
 ## What this fork adds
 
@@ -44,6 +45,8 @@ release notes.
 - **Battery management:** configurable nRF52 repeater/sensor thresholds and
   recovery delays, plus INA3221 channel selection for batteries behind a boost
   converter. Missing INA falls back to CPU voltage without erasing configuration.
+  ProMicro E22-M33S protection is disabled by default until enabled through the
+  CLI; a missing INA warns and permits boot even when protection is enabled.
   E290 companions have a separate battery-protection implementation.
 - **Acknowledged reboot:** repeaters and sensors reply with the request time in
   UTC, then reboot after a fixed five-second grace period even if the reply fails.

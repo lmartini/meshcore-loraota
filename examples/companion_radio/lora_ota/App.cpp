@@ -6,7 +6,7 @@
 #include "TransferClock.h"
 #include <esp_timer.h>
 #include <math.h>
-#include "../NodePrefs.h"
+#include <helpers/CompanionNodePrefs.h>
 #include "../../simple_sensor/lora_sender/Storage.h"
 #include "../../simple_sensor/lora_sender/Buttons.h"
 #include <target.h>

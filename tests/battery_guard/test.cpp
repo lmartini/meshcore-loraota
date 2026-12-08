@@ -32,6 +32,8 @@ struct FILESYSTEM {
 #define NRF52_POWER_MANAGEMENT
 #define RUNTIME_BATTERY_PROTECTION
 #include "helpers/RuntimeBatteryGuard.h"
+Wdt watchdog; unsigned resets=0;
+namespace ina3221_battery {bool available=false;uint16_t millivolts=4000;unsigned reads=0;}
 int fed=0;
 void feed(){++fed;}
 NRF52Board* recovering_board=nullptr;

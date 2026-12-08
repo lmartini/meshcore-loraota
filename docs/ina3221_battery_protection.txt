@@ -156,3 +156,15 @@ These tests use stubs, not physical hardware.
 A complete PlatformIO build was attempted but could not progress beyond the
 nordicnrf52 platform installation in the execution environment. No cross-build,
 physical power-loss test or sleep-current measurement is claimed.
+
+ProMicro E22-900M33S exception
+----------------------------
+This target starts with battery protection disabled until `battery.protect on`
+is saved through the CLI. Existing saved settings remain authoritative.
+It uses physical INA3221 channel 2 at the configured address. An absent or
+invalid INA reading prints a warning and permits boot/continued operation,
+even when protection is enabled; it does not fall back to the boosted CPU
+voltage. With protection enabled and a valid low INA voltage, the normal
+shutdown and persistent recovery hold apply. Other RAK/XIAO targets retain
+the CPU-voltage fallback described above. `battery reset` restores this
+ProMicro target's disabled default, not the other boards' enabled default.

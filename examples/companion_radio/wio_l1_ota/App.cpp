@@ -6,7 +6,7 @@
 #include "../lora_ota/TransferClock.h"
 #include <Adafruit_nRFCrypto.h>
 #include <math.h>
-#include "../NodePrefs.h"
+#include <helpers/CompanionNodePrefs.h>
 #include "Storage.h"
 #include "../../simple_sensor/lora_sender/Buttons.h"
 #include <target.h>

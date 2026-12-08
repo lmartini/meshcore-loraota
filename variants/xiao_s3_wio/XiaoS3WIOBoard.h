@@ -20,6 +20,10 @@ public:
   void onAfterTransmit() override { esp32_lora_ota::transmitting(false); }
 #endif
 
+  void begin() {
+    ESP32Board::begin();
+  }
+
   const char* getManufacturerName() const override {
     return "Xiao S3 WIO";
   }
