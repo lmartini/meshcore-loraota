@@ -69,9 +69,12 @@ public:
 
 class DummyPacketManager : public mesh::PacketManager {
 public:
-  mesh::Packet* allocNew() override { return nullptr; }
+  bool allocate = false;
+  int queued = 0;
+  mesh::Packet packet;
+  mesh::Packet* allocNew() override { return allocate ? &packet : nullptr; }
   void free(mesh::Packet*) override {}
-  void queueOutbound(mesh::Packet*, uint8_t, uint32_t) override {}
+  void queueOutbound(mesh::Packet*, uint8_t, uint32_t) override { ++queued; }
   mesh::Packet* getNextOutbound(uint32_t) override { return nullptr; }
   int getOutboundCount(uint32_t) const override { return 0; }
   int getOutboundTotal() const override { return 0; }
@@ -92,6 +95,8 @@ public:
 class TestChatMesh : public BaseChatMesh {
 public:
   int messages_received = 0;
+  int replies_received = 0;
+  std::string last_reply;
 
   TestChatMesh(mesh::Radio& radio, mesh::MillisecondClock& ms, mesh::RNG& rng,
                mesh::RTCClock& rtc, mesh::PacketManager& mgr, mesh::MeshTables& tables)
@@ -103,7 +108,9 @@ public:
   void onMessageRecv(const ContactInfo&, mesh::Packet*, uint32_t, const char*) override {
     messages_received++;
   }
-  void onCommandDataRecv(const ContactInfo&, mesh::Packet*, uint32_t, const char*) override {}
+  void onCommandDataRecv(const ContactInfo&, mesh::Packet*, uint32_t, const char* text) override {
+    ++replies_received; last_reply = text;
+  }
   void onCLICommandRecv(const ContactInfo&, mesh::Packet*, uint32_t, const char*, char*) override {}
   void onSignedMessageRecv(const ContactInfo&, mesh::Packet*, uint32_t, const uint8_t*, const char*) override {}
   void onChannelMessageRecv(const mesh::GroupChannel&, mesh::Packet*, uint32_t, const char*) override {}
@@ -113,6 +120,10 @@ public:
   uint32_t calcDirectTimeoutMillisFor(uint32_t, uint8_t) const override { return 1000; }
   void onSendTimeout() override {}
 
+  using BaseChatMesh::onPeerDataRecv;
+#ifdef RCLI
+  using BaseChatMesh::rcliAcceptLogin;
+#endif
   using BaseChatMesh::resetContacts;
   using BaseChatMesh::searchPeersByHash;
   using BaseChatMesh::getPeerSharedSecret;
@@ -223,6 +234,82 @@ TEST(EmptyContactSlots, PopulatedTransientAnonSlotStillMatchesEvenWhenLastmodIsZ
   EXPECT_EQ(1, fx.chat.searchPeersByHash(&zero_hash));
   EXPECT_NE(nullptr, fx.chat.lookupContactByPubKey(anon.id.pub_key, PUB_KEY_SIZE));
 }
+
+#ifdef RCLI
+struct RcliFixture : MeshFixture {
+  ContactInfo peer{};
+  mesh::Packet received;
+  uint8_t data[192] = {}, secret[32] = {};
+  RcliFixture() {
+    peer.id.pub_key[0] = 0x24;
+    peer.type = ADV_TYPE_REPEATER;
+    peer.out_path_len = 0;
+    chat.addContact(peer);
+    chat.searchPeersByHash(peer.id.pub_key);
+    mgr.allocate = true;
+    uint32_t timeout;
+    chat.sendLogin(peer, "password", timeout);
+    uint8_t response[25] = {};
+    rcli::extension(response + 13, 0x42424242); // DummyRNG nonce
+    chat.rcliAcceptLogin(peer, response, sizeof(response));
+    mgr.queued = 0;
+    received.header = ROUTE_TYPE_DIRECT | (PAYLOAD_TYPE_TXT_MSG << PH_TYPE_SHIFT);
+    received.path_len = 0;
+    rcli::put32(data, 1700000001);
+    data[4] = TXT_TYPE_CLI_DATA << 2;
+    strcpy((char*)data + 5, "OK");
+    rcli::extension(data + 8, 0x42424242);
+  }
+  void receive() {
+    chat.onPeerDataRecv(&received, PAYLOAD_TYPE_TXT_MSG, 0, secret, data, 32);
+  }
+};
+
+TEST(ReliableCLI, NegotiatedReplyDeliveredAndAcknowledgedIncludingDuplicate) {
+  RcliFixture fx;
+  fx.receive();
+  EXPECT_EQ(1, fx.chat.replies_received);
+  EXPECT_EQ("OK", fx.chat.last_reply);
+  EXPECT_EQ(1, fx.mgr.queued);
+  fx.data[4] |= 1; // Retransmission changes attempt, not reply identity.
+  fx.receive();
+  EXPECT_EQ(1, fx.chat.replies_received);
+  EXPECT_EQ(2, fx.mgr.queued);
+}
+
+TEST(ReliableCLI, StaleNonceRejected) {
+  RcliFixture fx;
+  rcli::extension(fx.data + 8, 42);
+  fx.receive();
+  EXPECT_EQ(0, fx.chat.replies_received);
+  EXPECT_EQ(0, fx.mgr.queued);
+}
+
+TEST(ReliableCLI, InvalidTextTrailerAndPaddingRejected) {
+  for (int mutation : {0, 1, 2}) {
+    RcliFixture fx;
+    if (mutation == 0) fx.data[5] = 0xFF;
+    if (mutation == 1) fx.data[9] = 'X';
+    if (mutation == 2) fx.data[31] = 7;
+    fx.receive();
+    EXPECT_EQ(0, fx.chat.replies_received);
+    EXPECT_EQ(0, fx.mgr.queued);
+  }
+}
+
+TEST(ReliableCLI, LegacyReplyAcceptedButBinaryTrailerNotAllowedInChat) {
+  RcliFixture legacy;
+  memset(legacy.data + 8, 0, 24);
+  legacy.receive();
+  EXPECT_EQ(1, legacy.chat.replies_received);
+  EXPECT_EQ(0, legacy.mgr.queued);
+  RcliFixture chat;
+  chat.data[4] = TXT_TYPE_PLAIN << 2;
+  chat.receive();
+  EXPECT_EQ(0, chat.chat.messages_received);
+  EXPECT_EQ(0, chat.mgr.queued);
+}
+#endif
 
 int main(int argc, char** argv) {
   ::testing::InitGoogleTest(&argc, argv);

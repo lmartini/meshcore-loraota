@@ -71,6 +71,7 @@ class Server {
     if (flags != TXT_TYPE_CLI_DATA && flags != TXT_TYPE_CLI_COMMAND) return false;
     uint32_t nonce;
     if (!trailer(data, len, 5, nonce)) return false;
+    if (!validTextPayload(data, len, 5)) return true;
     // A stale negotiated request must never fall through to the legacy executor.
     if (!client->isAdmin() || !sessions.supports(client->id.pub_key, nonce)) return true;
     const char* command = (const char*)data + 5;

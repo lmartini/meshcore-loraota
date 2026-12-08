@@ -3,6 +3,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include "UTF8Helpers.h"
 
 #ifndef RCLI_SESSIONS
 #define RCLI_SESSIONS 16
@@ -50,6 +51,21 @@ inline bool trailer(const uint8_t* p, size_t n, size_t start, uint32_t& nonce) {
   if (start >= n) return false;
   const uint8_t* end = (const uint8_t*)memchr(p + start, 0, n - start);
   return end && parse(end + 1, n - size_t(end + 1 - p), nonce);
+}
+// Negotiated CLI packets carry binary metadata after the text terminator.
+// Validate the text and encryption padding separately from that metadata.
+inline bool validTextPayload(const uint8_t* p, size_t n, size_t start) {
+  if (start > n) return false;
+  uint32_t nonce;
+  if (!trailer(p, n, start, nonce))
+    return mesh::isValidUtf8TextAndPadding(p + start, n - start);
+  const uint8_t* end = (const uint8_t*)memchr(p + start, 0, n - start);
+  size_t textLen = size_t(end - (p + start));
+  if (textLen > MAX_RELIABLE_TEXT ||
+      !mesh::isValidUtf8TextAndPadding(p + start, textLen)) return false;
+  for (size_t i = size_t(end + 1 - p) + EXT_SIZE; i < n; ++i)
+    if (p[i] != 0) return false;
+  return true;
 }
 inline uint32_t timeout(uint8_t path) {
   if (path == 0xFF) return RCLI_FLOOD_ACK_MS;

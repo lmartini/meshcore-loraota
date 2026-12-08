@@ -36,7 +36,9 @@ repository, the LP-1.6 protocol, existing release tags, or published binaries.
   Missing/invalid INA warns and boots; valid low voltage with protection enabled
   still enters recovery. Other RAK/XIAO boards retain CPU-voltage fallback.
 - Preserve upstream's telemetry permission checks before adding custom sensor
-  telemetry. Retain upstream UTF-8 validation and reply-echo protection.
+  telemetry. Retain upstream UTF-8 validation and reply-echo protection. Recognize the
+  negotiated RCLI binary trailer separately from the UTF-8 text and zero padding;
+  otherwise upstream validation silently discards reliable CLI replies.
 - Do not introduce the upstream XIAO S3 indefinite wait for USB serial readiness;
   standalone repeater/sensor startup must work without a USB host.
 - Firmware identification and repeater/sensor filenames now report v1.19.0.
@@ -48,10 +50,14 @@ repository, the LP-1.6 protocol, existing release tags, or published binaries.
 
 Native checks completed on the merged source:
 
-- 50 active upstream tests: empty contact slots, mesh tables, UTF-8 helpers,
-  configuration serializer, hex utilities and routing policy. The upstream
+- 93 active upstream tests: empty contact slots, mesh tables, UTF-8 helpers,
+  configuration serializer, hex utilities, routing policy and KISS modem controls. The upstream
   companion preference test is currently disabled upstream; the fork's separate
   persistence suite tests actual preference round-trips in three transport modes.
+- Four new RCLI packet regression cases (eight tests with the contact-slot
+  cases): negotiated replies and ACKs, duplicate suppression, stale nonces,
+  invalid text/trailers/padding, legacy replies, and ordinary chat validation.
+  Reproduce with `pio test -e native_rcli`.
 - Battery guard: CPU recovery, USB bypass, wake timing, flash persistence,
   ProMicro opt-in, missing/invalid INA, and valid-low external battery recovery.
 - Radio startup retry, 12 reboot scenarios, and E290 battery logic/adapter tests.

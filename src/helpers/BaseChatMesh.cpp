@@ -244,7 +244,12 @@ void BaseChatMesh::onPeerDataRecv(mesh::Packet* packet, uint8_t type, int sender
     data[len] = 0; // need to make a C string again, with null terminator
 
     size_t text_ofs = (flags == TXT_TYPE_SIGNED_PLAIN) ? 9 : 5;   // signed text starts after 4-byte sender prefix
-    if (len < text_ofs || !mesh::isValidUtf8TextAndPadding(&data[text_ofs], len - text_ofs)) {
+    bool validText = len >= text_ofs && mesh::isValidUtf8TextAndPadding(&data[text_ofs], len - text_ofs);
+#ifdef RCLI
+    if (flags == TXT_TYPE_CLI_DATA || flags == TXT_TYPE_CLI_COMMAND)
+      validText = rcli::validTextPayload(data, len, text_ofs);
+#endif
+    if (!validText) {
       MESH_DEBUG_PRINTLN("onPeerDataRecv: invalid text payload!");
     } else if (flags == TXT_TYPE_PLAIN) {
       from.lastmod = getRTCClock()->getCurrentTime(); // update last heard time
