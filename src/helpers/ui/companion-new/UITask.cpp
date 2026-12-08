@@ -585,7 +585,8 @@ public:
       display.setColor(UIColor::secondary_txt);
       display.setTextSize(1);
       display.drawTextCentered(display.width() / 2, companionY(64 - 11, display.height()-14), "toggle: " PRESS_LABEL);
-#endif
+#endif  // MESHCORE_DUAL_TRANSPORT
+#endif  // BLE_PIN_CODE
     } else if (_page == HomePage::ADVERT) {
       display.setColor(UIColor::corp_blue);
       display.drawXbm((display.width() - 32) / 2, companionY(18, 48), advert_icon, 32, 32);
