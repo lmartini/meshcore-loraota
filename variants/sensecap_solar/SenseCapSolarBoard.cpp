@@ -125,7 +125,7 @@ void SenseCapSolarBoard::updateWhiteStatusLed() {
 }
 
 void SenseCapSolarBoard::loop() {
-  mesh::MainBoard::loop();   // keep base housekeeping (watchdog etc.) if it ever gains any
+  NRF52BoardDCDC::loop();   // confirm the LoRa OTA trial image and service its watchdog
   updateWhiteStatusLed();
 }
 

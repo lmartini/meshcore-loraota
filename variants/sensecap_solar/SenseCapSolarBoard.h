@@ -29,17 +29,19 @@ public:
 
 #ifdef SENSECAP_SOLAR_WHITE_LED
   // Runs the white-LED heartbeat; invoked by the example main loops via the
-  // existing board.loop() call (mesh::MainBoard::loop() is a no-op by default).
+  // existing board.loop() call, alongside inherited nRF52 housekeeping.
   void loop() override;
   bool startOTAUpdate(const char *id, char reply[]) override;
 #endif
 
 #if defined(P_LORA_TX_LED)
   void onBeforeTransmit() override {
+    NRF52BoardDCDC::onBeforeTransmit();
     digitalWrite(P_LORA_TX_LED, HIGH);   // turn TX LED on
   }
   void onAfterTransmit() override {
     digitalWrite(P_LORA_TX_LED, LOW);   // turn TX LED off
+    NRF52BoardDCDC::onAfterTransmit();
   }
 #endif
 
