@@ -1111,6 +1111,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/meshcore-v1.19-loraota-2.7.3/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Meshcore v1.19 loraota 2.7.3
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1236,7 +1264,7 @@
 
 
 <h1 id="build-and-publish-firmware-releases">Build and publish firmware releases</h1>
-<p>The root Makefile preserves the existing 13 build environments, output names,
+<p>The root Makefile preserves the existing 14 build environments, output names,
 <code>COMPANION_VERSION</code>, <code>REPEATER_VERSION</code>, and <code>../../firmware</code> install directory.
 Ordinary <code>make</code> and <code>make install</code> never contact GitHub.</p>
 <h2 id="targets">Targets</h2>
@@ -1267,8 +1295,8 @@ Ordinary <code>make</code> and <code>make install</code> never contact GitHub.</
 </tbody>
 </table>
 <p><code>release-build</code> uses the same environment/filename definitions as <code>install</code>,
-including five application BINs extracted from the existing nRF52 DFU ZIPs.
-With the supplied Makefile this produces 18 firmware assets from 13 environments.
+including six application BINs extracted from the existing nRF52 DFU ZIPs.
+With the supplied Makefile this produces 20 firmware assets from 14 environments.
 It does not scan an existing firmware directory or include unrelated old images.
 Builds are sequential, preserving the original dependency-sharing behavior.</p>
 <h2 id="one-time-setup">One-time setup</h2>
@@ -1290,12 +1318,12 @@ Never put credentials in the Makefile, release notes or source files.</p>
 <h2 id="build-and-publish-a-version">Build and publish a version</h2>
 <p>Choose a NEW tag name for each release. Example, from the repository root:</p>
 <pre><code class="language-sh">git status --short
-make release-build RELEASE_TAG=meshcore-v1.18-loraota-2.7.2
+make release-build RELEASE_TAG=meshcore-v1.19-loraota-2.7.3
 
 # Only after all builds succeed, tag the same source commit:
-git tag -a meshcore-v1.18-loraota-2.7.2 -m &quot;MeshCore LoRa OTA v2.7.2&quot;
+git tag -a meshcore-v1.19-loraota-2.7.3 -m &quot;MeshCore LoRa OTA v2.7.3&quot;
 git push personal main
-git push personal meshcore-v1.18-loraota-2.7.2
+git push personal meshcore-v1.19-loraota-2.7.3
 </code></pre>
 <p>The tag must identify the source commit being built. If that example tag already
 exists, choose the next unused release number; do not move a published tag.
@@ -1305,7 +1333,7 @@ checkout. Normal ignored PlatformIO build files are not considered source edits.
 This is not a hermetic build: external toolchains, ignored files and environment
 settings remain the operator's responsibility. Do not embed local Wi-Fi passwords.</p>
 <p>The complete output is staged in:</p>
-<pre><code class="language-text">../../firmware/releases/meshcore-v1.18-loraota-2.7.2/
+<pre><code class="language-text">../../firmware/releases/meshcore-v1.19-loraota-2.7.3/
 </code></pre>
 <p>It contains selected firmware files, <code>SHA256SUMS.txt</code>, <code>build-manifest.json</code> and
 <code>RELEASE_NOTES.md</code>. The manifest records the source commit, UTC build time,
@@ -1322,7 +1350,7 @@ uploads nothing. An existing complete release directory is never overwritten.
 Normal <code>make install</code> output is left intact. Release builds clean the selected
 PlatformIO outputs, so they take longer than ordinary incremental builds.</p>
 <p>Inspect/test the binaries. When ready to publish:</p>
-<pre><code class="language-sh">make release-publish RELEASE_TAG=meshcore-v1.18-loraota-2.7.2
+<pre><code class="language-sh">make release-publish RELEASE_TAG=meshcore-v1.19-loraota-2.7.3
 </code></pre>
 <p>This command explicitly authorizes public publication. It:</p>
 <ol>
@@ -1370,7 +1398,7 @@ A separate bootloader release workflow needs its own Makefile and artifact list.
 They cover success, ZIP extraction, dirty sources, stale/duplicate assets, failed
 builds, checksum corruption, incorrect remote tags, partial uploads and download
 verification failures. These are tooling tests, not firmware compilation or actual
-GitHub uploads. The supplied 13 environments still need to compile on your machine.</p>
+GitHub uploads. The supplied 14 environments still need to compile on your machine.</p>
 <p>CLI references: https://cli.github.com/manual/gh_release_create,
 https://cli.github.com/manual/gh_release_upload,
 https://cli.github.com/manual/gh_release_edit.</p>
