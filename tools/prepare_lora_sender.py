@@ -27,7 +27,7 @@ def validate(image):
             magic, abi, board, start, reserved = struct.unpack_from('<16sIIII',image,offset)
             if abi != 1:
                 continue # ordinary marker text inside the ESP32 receiver
-            if (start,reserved)!=(app_start(board),0) or board not in (3401,4631,52840,3233):
+            if (start,reserved)!=(app_start(board),0) or board not in (3401,4631,52840,3233,9033):
                 raise ValueError('Unsupported application marker')
             markers.append(board)
     if len(markers)!=1:

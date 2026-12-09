@@ -56,7 +56,7 @@ static void run(Sender& sender,Radio& radio) {
 }
 int main() {
   Session session{};assert(parseSession("session 912.000 00112233445566778899aabbccddeeff",session));
-  for(uint32_t board:{3401u,4631u}) for(uint32_t size:{1025u,APP_END-APP_START}) {
+  for(uint32_t board:{3401u,4631u,9033u}) for(uint32_t size:{1025u,APP_END-APP_START}) {
     Image image(size,board);ImageInfo info{};const char* error;assert(inspectImage(image,info,error));
     Radio radio(board,session);radio.lose=true;Sender sender;assert(sender.begin(image,info,session,123));run(sender,radio);
     assert(sender.state()==Sender::State::Complete&&radio.flash==image.bytes&&radio.begin_count==1&&radio.finish_count==1&&sender.retries()>0);
@@ -77,5 +77,5 @@ int main() {
   sender.cancel();assert(sender.state()==Sender::State::Cancelled&&sender.dataSent()&&radio.receiver.started);
   assert(sender.begin(image,info,session,126));run(sender,radio);
   assert(sender.state()==Sender::State::Complete&&radio.flash==image.bytes);
-  puts("PASS: real bootloader receiver interoperability on both boards; max image; lost/corrupt ACKs; timeout wrap; board/flash/hash rejection; cancelled transfer restart");
+  puts("PASS: real bootloader receiver interoperability on all tested boards; max image; lost/corrupt ACKs; timeout wrap; board/flash/hash rejection; cancelled transfer restart");
 }

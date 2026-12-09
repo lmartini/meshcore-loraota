@@ -45,6 +45,21 @@ def check_tag(tag):
     run('git', 'check-ref-format', 'refs/tags/' + tag)
 
 
+def check_receiver_version(env, stem, image):
+    # COMPANION_VERSION is independent. Receiver filenames carry the embedded
+    # version, except that RAK4631 Sensor IO keeps its own product identifier.
+    if not re.search(r'_(?:repeater|sensor)(?:_|$)', env, re.I):
+        return
+    version = re.search(r'(v[0-9.]+-LoraOTA-v[0-9.]+)$', stem)
+    if not version:
+        return  # Allow separately named development builds.
+    expected = version[1]
+    if env == 'RAK_4631_sensor':
+        expected = expected.replace('-LoraOTA-', '-RAK4631-Sensor-IO-')
+    require(expected.encode('ascii') + b'\x00' in image.read_bytes(),
+            f'{env}: {image.name} does not contain expected firmware version {expected}')
+
+
 def build(args, destination):
     require((Path.cwd() / 'platformio.ini').is_file(), 'Run from the MeshCore project root.')
     require(not destination.exists(), f'{destination} already exists; choose a new release tag.')
@@ -91,6 +106,8 @@ def build(args, destination):
                         shutil.copyfileobj(src, dst)
                     outputs.append(target)
             for target in outputs:
+                if target.suffix == '.bin':
+                    check_receiver_version(env, stem, target)
                 artifacts.append({'environment': env, 'file': target.name,
                                   'bytes': target.stat().st_size, 'sha256': digest(target)})
         require(clean_commit() == commit, 'Source changed during release build; discard this build.')

@@ -3,6 +3,25 @@
 PlatformIO environment: `ProMicro_E22_900M33S_repeater`
 Configuration: `variants/promicro-e22-m33s/platformio.ini`
 
+## LoRa OTA (2.7.3)
+This repeater requires the dedicated promicro_e22_900m33s bootloader for
+radio updates. Its protocol board ID is 9033, with S140 6.1.1, application
+start 0x26000, and the standard OTA mailbox. Do not substitute RAK or XIAO
+firmware. Update the OTA companion to a build from this source as well:
+previous senders reject the new board ID. The bootloader uses the same raw
+GPIO map and +8 dBm chip drive as this repeater, including for GFSK.
+
+Stock bootloaders cannot install themselves via this radio protocol.
+The MeshCore board string identifies the application; get bootloader.ver
+alone does not identify the installed board/SoftDevice or verify that BLE
+bootloader upgrades are supported. On a unit accessible only via the
+ordinary mesh, leave the existing repeater running. Commission an identical
+unit locally, with USB/SWD recovery available, before deployment.
+
+For a commissioned unit use start loraota 912.000 600 (substitute the intended
+frequency) and select the matching ProMicro application .bin on the updated
+sender. The DFU application .zip and the bootloader package are separate files.
+
 ## Patch application repair (v2)
 
 The earlier patch attempted to edit `variants/promicro/PromicroBoard.h` and

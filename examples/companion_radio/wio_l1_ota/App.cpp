@@ -255,7 +255,7 @@ static void paint(){
       line(56,"Press: menu; CLI err");break;
     }
     case Screen::USB:
-      line(18,"Copy RAK .bin files");line(27,"Eject on computer");line(36,"Keys are not on USB");
+      line(18,"Copy target .bin files");line(27,"Eject on computer");line(36,"Keys are not on USB");
       line(45,storage.ioError()?"Storage I/O error":"2 MB firmware drive");line(56,"Unplug + hold: back");break;
     case Screen::Frequency:
       line(18,"Discovery MHz:");line(27,edit_frequency);snprintf(text,sizeof(text),"Digit %u/9",digit+1);line(36,text);

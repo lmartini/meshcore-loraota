@@ -31,7 +31,7 @@ int main() {
   for(auto text:bad){assert(track(p,peer,"start loraota 912.123456 600",0));assert(!capture(p,peer,"node",text,1,e));}
   for(size_t len=0;len<strlen(reply);++len){char b[128]{};memcpy(b,reply,len);assert(track(p,peer,"start loraota 912.123456 600",0));assert(!capture(p,peer,"node",b,1,e));}
   uint8_t packet[40],id[8];uint32_t board;
-  for(uint32_t target: {3401u,4631u})for(bool recovery: {false,true}) {
+  for(uint32_t target: {3401u,4631u,9033u})for(bool recovery: {false,true}) {
     assert(lota_discovery(e.session.key,target,e.session.frequency,recovery,packet)==40);
     assert(readBeacon(packet,40,e.session.frequency,board,id)&&board==target);
     assert(verifyBeacon(packet,40,e.session));
@@ -41,5 +41,5 @@ int main() {
     wrong=e.session;wrong.frequency++;assert(!verifyBeacon(packet,40,wrong));
     for(unsigned i=0;i<=40-16;++i)assert(memcmp(packet+i,e.session.key,16));
   }
-  puts("PASS: management reply binding, prefixes, timeout/wrap, replay rejection, malformed/truncated replies; both receiver boards' discovery frames and tampering");
+  puts("PASS: management reply binding, prefixes, timeout/wrap, replay rejection, malformed/truncated replies; receiver discovery frames and tampering");
 }

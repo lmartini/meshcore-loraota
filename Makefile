@@ -11,7 +11,7 @@ SHELL := /bin/sh
 PIO ?= $(HOME)/.venvs/meshcore/bin/pio
 INSTALL_DIR ?= ../../firmware
 COMPANION_VERSION ?= v3.6
-REPEATER_VERSION ?= v1.19.0-LoraOTA-v2.7.2
+REPEATER_VERSION ?= v1.19.0-LoraOTA-v2.7.3
 PYTHON ?= python3
 GH ?= gh
 RELEASE_REPO ?= lmartini/meshcore-loraota
@@ -71,10 +71,11 @@ $(eval $(call FIRMWARE_TARGET,Xiao_nrf52_repeater,zip,Xiao_nrf52_repeater-$(REPE
 $(eval $(call FIRMWARE_TARGET,RAK_4631_sensor,zip,RAK_4631_sensor-$(REPEATER_VERSION),bin))
 $(eval $(call FIRMWARE_TARGET,LilyGo_T-Echo_Card_companion_ble_ota,zip,LilyGo_T-Echo_Card_companion_ble_ota_$(COMPANION_VERSION)))
 $(eval $(call FIRMWARE_TARGET,ThinkNode_M1_companion_ble_ota,zip,ThinkNode_M1_companion_ble_ota_$(COMPANION_VERSION)))
+$(eval $(call FIRMWARE_TARGET,ProMicro_E22_900M33S_repeater,zip,ProMicro_E22_900M33S_repeater-$(REPEATER_VERSION),bin))
 $(eval $(call FIRMWARE_TARGET,SenseCap_Solar_repeater_loraota,zip,SenseCap_Solar_repeater_loraota_$(REPEATER_VERSION),bin))
 help:
 	@printf '%s\n' \
-	  'make                  Build all 13 environments' \
+	  'make                  Build all 14 environments' \
 	  'make install          Build and install all release files' \
 	  'make <environment>    Build one environment' \
 	  'make install-<environment>  Build and install one environment' \

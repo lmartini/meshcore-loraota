@@ -5,7 +5,7 @@
 namespace lora_sender {
 constexpr uint32_t APP_START=0x26000, APP_END=0xd4000, MAILBOX=0x2003ff80;
 // Board identity fixes the linked application address; never infer it from PC.
-constexpr uint32_t XIAO_BOARD=52840;
+constexpr uint32_t XIAO_BOARD=52840, PROMICRO_E22_BOARD=9033;
 // ESP32 images are position independent between OTA slots. appStart is the
 // wire/layout identifier, NOT the physical address written by the receiver.
 constexpr uint32_t XIAO_S3_BOARD=3233, ESP32_APP_START=0x10000;
@@ -13,7 +13,7 @@ constexpr uint32_t MAX_IMAGE_SIZE=0x330000; // one default_8MB OTA app slot
 inline uint32_t maxImageSize(uint32_t board) {
   return board==XIAO_S3_BOARD ? MAX_IMAGE_SIZE :
     (board==XIAO_BOARD ? APP_END-0x27000 :
-     (board==3401 || board==4631 ? APP_END-APP_START : 0));
+     (board==3401 || board==4631 || board==PROMICRO_E22_BOARD ? APP_END-APP_START : 0));
 }
 inline bool esp32ImageHeader(const uint8_t* p, size_t n) {
   // Raw ESP32-S3 app: 24-byte image header, segment header, app descriptor.
@@ -22,7 +22,7 @@ inline bool esp32ImageHeader(const uint8_t* p, size_t n) {
     p[34]==0xcd && p[35]==0xab;
 }
 inline uint32_t appStart(uint32_t board) {
-  return board==XIAO_S3_BOARD ? ESP32_APP_START : board==XIAO_BOARD ? 0x27000 : (board==3401 || board==4631 ? APP_START : 0);
+  return board==XIAO_S3_BOARD ? ESP32_APP_START : board==XIAO_BOARD ? 0x27000 : (board==3401 || board==4631 || board==PROMICRO_E22_BOARD ? APP_START : 0);
 }
 constexpr size_t CHUNK=224, FRAME_MAX=252;
 enum : uint8_t { BEGIN=1, DATA=2, END=3, CONFIG=5, CONFIG_FSK=6, STATUS=4, CONFIG_ACK=130, ACK=128 };

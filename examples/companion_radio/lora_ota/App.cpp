@@ -195,6 +195,7 @@ static void paint() {
         if(screen==Screen::Saved)snprintf(text,sizeof(text),"%c %u %s",selected==i?'>':' ',i+1,entries[i].name);
         else {auto& s=seen[i];char board_name[16];
           if(s.board==XIAO_BOARD)snprintf(board_name,sizeof(board_name),"XIAO");
+          else if(s.board==PROMICRO_E22_BOARD)snprintf(board_name,sizeof(board_name),"ProMicro E22");
           else if(s.board==XIAO_S3_BOARD)snprintf(board_name,sizeof(board_name),"XIAO S3");
           else snprintf(board_name,sizeof(board_name),"RAK%u",unsigned(s.board));
           snprintf(text,sizeof(text),"%c %s %02x%02x%02x%02x %s",selected==i?'>' :' ',board_name,s.id[0],s.id[1],s.id[2],s.id[3],s.entry<0?"NO KEY":entries[s.entry].name);}
@@ -215,6 +216,7 @@ static void paint() {
     case Screen::Confirm:
       line(20,entries[chosen].name);line(38,files[selected]);
       if(info.board==XIAO_BOARD)snprintf(text,sizeof(text),"XIAO  %u bytes",unsigned(info.size));
+      else if(info.board==PROMICRO_E22_BOARD)snprintf(text,sizeof(text),"ProMicro E22  %u bytes",unsigned(info.size));
       else if(info.board==XIAO_S3_BOARD)snprintf(text,sizeof(text),"XIAO S3  %u bytes",unsigned(info.size));
       else snprintf(text,sizeof(text),"RAK%u  %u bytes",unsigned(info.board),unsigned(info.size));
       line(56,text);

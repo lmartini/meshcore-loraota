@@ -97,7 +97,7 @@ static void paint() {
       line(112,"BOOT: next/hold back USER: select"); break;
     }
     case Screen::Confirm:
-      line(20,files[selected]); snprintf(text,sizeof(text),"RAK%u  %u bytes",unsigned(info.board),unsigned(info.size)); line(38,text);
+      line(20,files[selected]); snprintf(text,sizeof(text),"Board %u  %u bytes",unsigned(info.board),unsigned(info.size)); line(38,text);
       snprintf(text,sizeof(text),"%.6f MHz  SF5/BW500",session.frequency/1000000.0); line(56,text);
       snprintf(text,sizeof(text),"Session key ends %02x%02x",session.key[14],session.key[15]); line(74,text);
       line(92,"Overwrites target; no rollback"); line(112,"Hold USER 2s: SEND   BOOT: back"); break;

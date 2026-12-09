@@ -1,6 +1,6 @@
 # Build and publish firmware releases
 
-The root Makefile preserves the existing 13 build environments, output names,
+The root Makefile preserves the existing 14 build environments, output names,
 `COMPANION_VERSION`, `REPEATER_VERSION`, and `../../firmware` install directory.
 Ordinary `make` and `make install` never contact GitHub.
 
@@ -14,8 +14,8 @@ Ordinary `make` and `make install` never contact GitHub.
 | `make release-publish RELEASE_TAG=TAG` | Upload, verify, then make that staged release public |
 
 `release-build` uses the same environment/filename definitions as `install`,
-including five application BINs extracted from the existing nRF52 DFU ZIPs.
-With the supplied Makefile this produces 18 firmware assets from 13 environments.
+including six application BINs extracted from the existing nRF52 DFU ZIPs.
+With the supplied Makefile this produces 20 firmware assets from 14 environments.
 It does not scan an existing firmware directory or include unrelated old images.
 Builds are sequential, preserving the original dependency-sharing behavior.
 
@@ -46,12 +46,12 @@ Choose a NEW tag name for each release. Example, from the repository root:
 
 ```sh
 git status --short
-make release-build RELEASE_TAG=meshcore-v1.18-loraota-2.7.2
+make release-build RELEASE_TAG=meshcore-v1.19-loraota-2.7.3
 
 # Only after all builds succeed, tag the same source commit:
-git tag -a meshcore-v1.18-loraota-2.7.2 -m "MeshCore LoRa OTA v2.7.2"
+git tag -a meshcore-v1.19-loraota-2.7.3 -m "MeshCore LoRa OTA v2.7.3"
 git push personal main
-git push personal meshcore-v1.18-loraota-2.7.2
+git push personal meshcore-v1.19-loraota-2.7.3
 ```
 
 The tag must identify the source commit being built. If that example tag already
@@ -65,7 +65,7 @@ settings remain the operator's responsibility. Do not embed local Wi-Fi password
 The complete output is staged in:
 
 ```text
-../../firmware/releases/meshcore-v1.18-loraota-2.7.2/
+../../firmware/releases/meshcore-v1.19-loraota-2.7.3/
 ```
 
 It contains selected firmware files, `SHA256SUMS.txt`, `build-manifest.json` and
@@ -88,7 +88,7 @@ PlatformIO outputs, so they take longer than ordinary incremental builds.
 Inspect/test the binaries. When ready to publish:
 
 ```sh
-make release-publish RELEASE_TAG=meshcore-v1.18-loraota-2.7.2
+make release-publish RELEASE_TAG=meshcore-v1.19-loraota-2.7.3
 ```
 
 This command explicitly authorizes public publication. It:
@@ -151,7 +151,7 @@ Tests use real temporary Git repositories and simulated PlatformIO/GitHub action
 They cover success, ZIP extraction, dirty sources, stale/duplicate assets, failed
 builds, checksum corruption, incorrect remote tags, partial uploads and download
 verification failures. These are tooling tests, not firmware compilation or actual
-GitHub uploads. The supplied 13 environments still need to compile on your machine.
+GitHub uploads. The supplied 14 environments still need to compile on your machine.
 
 CLI references: https://cli.github.com/manual/gh_release_create,
 https://cli.github.com/manual/gh_release_upload,

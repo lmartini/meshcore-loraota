@@ -13,14 +13,16 @@
 #endif
 
 /* RAK3401's variant also defines the legacy RAK_4631 compatibility macro. */
-#if defined(RAK_3401)
+#if defined(PROMICRO) && defined(EBYTE_E22_900M33S)
+#define LOTA_BOARD_ID 9033u
+#elif defined(RAK_3401)
 #define LOTA_BOARD_ID 3401u
 #elif defined(RAK_4631)
 #define LOTA_BOARD_ID 4631u
 #elif defined(XIAO_NRF52) || defined(SENSECAP_SOLAR)
 #define LOTA_BOARD_ID 52840u
 #else
-#error MESHCORE_LORA_OTA supports only RAK4631, RAK3401, XIAO nRF52840 and SenseCAP Solar
+#error MESHCORE_LORA_OTA supports only RAK4631, RAK3401, XIAO nRF52840 SenseCAP Solar and ProMicro E22-900M33S
 #endif
 
 /* KEEP in the dedicated linker script. Checked by the sender and receiver. */

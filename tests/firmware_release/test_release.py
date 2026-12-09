@@ -93,6 +93,19 @@ class Workflow(unittest.TestCase):
         r.publish(self.args,self.destination); self.assertTrue(self.published())
         with self.assertRaises(RuntimeError): r.publish(self.args,self.destination)
 
+    def test_embedded_receiver_version(self):
+        image = Path('firmware.bin')
+        stem = 'RAK_4631_sensor-v1.19.0-LoraOTA-v2.7.3'
+        image.write_bytes(b'prefix\0v1.19.0-RAK4631-Sensor-IO-v2.7.2\0')
+        with self.assertRaisesRegex(RuntimeError, 'expected firmware version'):
+            r.check_receiver_version('RAK_4631_sensor', stem, image)
+        image.write_bytes(b'prefix\0v1.19.0-RAK4631-Sensor-IO-v2.7.3\0')
+        r.check_receiver_version('RAK_4631_sensor', stem, image)
+        with self.assertRaisesRegex(RuntimeError, 'expected firmware version'):
+            r.check_receiver_version('SenseCap_Solar_repeater_loraota', stem, image)
+        image.write_bytes(b'v1.19.0-LoraOTA-v2.7.3\0')
+        r.check_receiver_version('SenseCap_Solar_repeater_loraota', stem, image)
+
     def test_failed_build_no_release(self):
         self.failbuild=True
         with self.assertRaises(RuntimeError): self.build()
