@@ -1,0 +1,119 @@
+LoRa OTA: take over a transfer with another companion
+MeshCore v1.19 LoRaOTA 2.7.2 | E290 / E290 2W, Wio Tracker L1 Pro,
+LilyGo T-Echo Card and ThinkNode M1 running the OTA companion firmware
+
+The replacement reuses the receiver's session but sends the image from byte
+zero. You need the saved session and the same application .bin for the target
+board and role. The receiver name or beacon alone is not enough. If the old
+sender died at 100%, check whether the receiver is already back on the mesh
+with the expected firmware before sending it again.
+
+1. Stop the old sender and get the session
+-----------------------------------------
+Run the ota commands below in each companion's OWN local CLI. USB serial
+at 115200 works even when the E290 or Wio suspends its companion link.
+
+If the old sender is still transferring, enter:
+    ota cancel
+
+This stops that sender and keeps its saved sessions. If it has already failed,
+leave it idle. If its battery died, recharge and reboot it: sessions that
+were captured and saved survive a reboot. If you already have the token or a
+session backup, you can leave the old sender powered off.
+
+On the old companion:
+    ota targets
+    ota export 1
+
+Use the receiver's actual slot in place of 1. On T-Echo Card and ThinkNode M1,
+'ota targets 1' shows details for slot 1. Copy the complete single line
+beginning LOTA1: (118 characters including the prefix). It contains the
+frequency, receiver identity and secret key, but no firmware or byte offset.
+Share it only with operators allowed to update this receiver.
+
+2. Import and send from the replacement
+---------------------------------------
+Put the identical application .bin on the replacement. Do not use a DFU .zip,
+.uf2 or merged first-install image. If using a USB drive, eject it on the
+computer and exit USB file-transfer mode so the companion owns the storage.
+
+On the replacement's local CLI, substitute the complete token for TOKEN:
+    ota import TOKEN
+    ota targets
+
+Note the replacement's slot number; it may differ from the old one. A newly
+imported receiver may appear as OTA-xxxxxxxx rather than its original name.
+For an original session at 912.000 MHz and a replacement slot of 1:
+    ota sender 912.000
+    ota status
+    ota target 1
+
+Wait for mode=sender before selecting the slot. Use the original session's
+frequency. Only one sender should transmit to the receiver at a time.
+
+  E290 / E290 2W: In the file picker, BOOT steps through filenames. Press
+  USER to select the image; on the confirmation screen hold USER for 2 s.
+
+  Wio Tracker L1 Pro: Use joystick up/down to choose the file, press center
+  to select it, then hold center for 2 s on the confirmation screen.
+
+  T-Echo Card / ThinkNode M1: Use the following commands in order. Replace
+  NAME.bin with the exact target filename reported by 'ota files':
+      ota files
+      ota select NAME.bin
+      ota send
+      ota progress
+
+After successful completion, enter 'ota companion' on the sender to return
+to the mesh. Reconnect to the receiver and run 'ver' in its management CLI
+to verify the application.
+
+Alternative: pass the session over a private MeshCore channel
+-------------------------------------------------------------
+Put both devices in ordinary companion mode ('ota companion'). On the new
+companion enter 'ota listen 2', replacing 2 with ITS local index for the
+shared private channel. From the old companion's MeshCore chat app, send
+ONLY the complete LOTA1: line as a message on that channel.
+
+On the new companion:
+    ota pending
+    ota accept
+    ota listen off
+    ota targets
+
+Check the receiver ID and frequency before accepting; use 'ota reject' if
+wrong. Accept before turning listening off, which clears any pending token.
+Continue at 'ota sender' in step 2. No manual 'ota import' is needed here.
+
+Alternative: use a backup file
+------------------------------
+With the old sender idle and storage owned locally, 'ota save' writes all
+saved sessions. On E290/Wio, copy ota-sessions.txt from the root of the
+exported drive to the root of the replacement's drive. Eject it, exit USB
+file-transfer mode and run 'ota load' on the replacement. This merges the
+sessions; check 'ota targets' and continue at 'ota sender' in step 2. Copy
+the .bin separately. On T-Echo Card/M1 the local backup is
+/ota/ota-sessions.txt; direct token export/import avoids needing drive access.
+Protect the backup like the keys it contains.
+
+If the receiver does not answer
+-------------------------------
+After a link failure, allow the receiver to return to SF7/BW250 on the
+original frequency. On the usual fast profiles, allow about 10 seconds of
+silence plus a 2-3 second beacon interval; slower custom profiles can take
+longer. The replacement does not need to know the old link speed.
+
+If flash writing had started and the recovery record is intact, the receiver
+stays in OTA recovery, including after a receiver reboot. Do not issue a new
+'start loraota' just to switch companions. If no data was written and the
+original arm window expired, the receiver can be back on the normal mesh.
+In that case, issue 'start loraota 912.000 600' in the RECEIVER's management
+CLI (use your operating frequency), and capture the new session on the
+replacement. The old token is not valid for a newly armed session.
+
+If the receiver is in partial-update recovery and no companion has the
+session, look for an exported token, backup, or the original 32-hex-digit
+key from the start response. With that key, a T-Echo Card/M1 can use
+'ota session 912.000 KEY' at the original frequency. Without a saved session
+or key you cannot reconstruct it from the beacon; use the receiver's
+supported local recovery method.
