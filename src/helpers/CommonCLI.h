@@ -47,6 +47,7 @@ public:
   uint8_t multi_acks = 0;
   float bw = 0;
   uint8_t flood_max = 0;
+  uint8_t flood_rate = 0;  // packets per source per 10s, zero disables
   uint8_t flood_max_unscoped = 0;
   uint8_t flood_max_advert = 0;
   uint8_t interference_threshold = 0;
@@ -74,6 +75,7 @@ public:
   uint8_t rx_boosted_gain = 0; // power settings
   uint8_t radio_fem_rxgain = 0; // LoRa FEM RX gain setting
   uint8_t radio_fem_txgain = 0; // LoRa FEM TX gain setting
+  uint8_t route_select = 0;  // passive monitoring until explicitly enabled
   uint8_t path_hash_mode = 0;   // which path mode to use when sending
   uint8_t loop_detect = 0;
   uint8_t cad_enabled = 0;      // hardware Channel Activity Detection before TX (boolean)
@@ -99,6 +101,7 @@ private:
       def("f_txdelay", _parent->tx_delay_factor);
       def("d_txdelay", _parent->direct_tx_delay_factor);
       def("agc_int", _parent->agc_reset_interval);
+      def("route_select", _parent->route_select);
       def("hash_mode", _parent->path_hash_mode);
       def("multi_ack", _parent->multi_acks);
     }
@@ -221,6 +224,7 @@ private:
     void structure() override {
       def("disable", _parent->disable_fwd);
       def("f_max", _parent->flood_max);
+      def("f_rate", _parent->flood_rate);
       def("f_max_uns", _parent->flood_max_unscoped);
       def("f_max_adv", _parent->flood_max_advert);
       def("loop", _parent->loop_detect);

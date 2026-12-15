@@ -1,0 +1,230 @@
+MeshCore v1.19 LoRaOTA
+Repeater guide | Autoroute, transit packets and flood limits
+13 December 2026
+
+QUICK START
+
+Update the repeaters only. Existing companion radios can send and receive
+private messages without a firmware change. Start with a repeater that
+hears copies of the same flood over different paths.
+
+Use the local CLI or sign in remotely as an administrator. The commands
+below use ar, the short form of autoroute. Both spellings work. The former
+route alias and cost command are no longer supported.
+
+  ar status        Show mode, cache summary and flood limit
+  ar on            Enable local and transit route selection
+  ar off           Disable selection and keep monitoring local routes
+  ar status 2      Show the second route, counting from 1
+  ar status 2 2    Show page 2 of that route, 24 path bytes per page
+  ar stats         Show local route and reply statistics
+  ar transit       Show transit matches and path replacements
+  ar flood         Show the flood limit and forwarding counters
+  ar flood 3       Allow 3 floods per source ID per rolling 10 seconds
+  ar flood 0       Disable flood limiting
+
+On a new installation, selection and limiting both default to off. Each
+repeater saves these settings independently across reboots. If ar was
+already on before the transit upgrade, transit selection starts enabled.
+To disable both features, issue ar off and ar flood 0. Normal forwarding
+and standard MeshCore path updates continue.
+
+CHECK A PRIVATE MESSAGE ROUTE
+
+1. On the repeater, run ar on. Record ar transit and ar flood before
+   the test. Leave limiting off for an initial test if traffic permits.
+2. If the sender has a stale direct route, record it and reset that
+   contact's path in the companion app. Send a new private message by
+   flood. A message sent on an existing direct path bypasses selection.
+3. Check the acknowledgment and the sender's newly saved path. Compare
+   ar transit with the earlier reading. Send another message over the
+   saved path to check whether it works in practice.
+
+Example output
+
+  transit on match=147 swap=32
+
+match counts eligible copies received while the first copy was still in
+the transmit queue. swap counts better paths substituted before sending.
+One queued packet may improve several times. These are repeater-wide
+counts. A swap alone cannot confirm delivery of a particular message.
+
+If match stays flat, check whether the packet was flooded and whether
+both paths reached this repeater before it transmitted. If match rises
+but swap stays flat, the queued copy ranked at least as well. If drop
+rises in ar flood, check the source limit. Transit counters pause while
+ar is off. Counters and temporary route history reset at reboot.
+
+HOW ROUTE SELECTION WORKS
+
+Transit floods
+  A repeater compares a later copy with an unsent flood. The header,
+  hop-ID width, transport codes and payload must match. Region, hop,
+  loop and packet-size rules still apply. A replacement path containing
+  this repeater's own hop ID is rejected.
+
+  The repeater copies the better path, appends its own ID once and keeps
+  the same payload, queue priority and scheduled send time. No extra
+  transmission or flood quota is needed. It can compare encrypted
+  private messages without reading their text.
+
+  A copy arriving after transmission starts is too late. If two branches
+  meet only at an unmodified destination, no intermediate repeater can
+  choose between them. Fixed direct routes are never rewritten in transit.
+
+Local floods
+  For eligible multi-hop requests, logins, PATH packets and ordinary
+  text addressed to the repeater, selection can hold the first copy for
+  1.5 seconds. It uses up to two existing packet buffers. Direct packets
+  and dedicated CLI command packets skip this wait. Transit forwarding
+  never adds this 1.5-second window.
+
+Ranking for both cases
+  1. Prefer a final hop with SNR at or above -8 dB over one below it.
+  2. Within the same SNR category, prefer fewer hops.
+  3. For equal hop counts, prefer higher final-hop SNR. Keep the first
+     copy on an exact tie.
+
+SNR describes only the last radio link. It cannot prove that the whole
+route works in reverse. Short hop IDs can identify more than one node.
+
+READING THE LOCAL CACHE
+
+ar status works even with selection disabled. It lists routes between
+this repeater and its clients. For messages passing through the repeater,
+use ar transit. The repeater keeps no permanent per-message transit log.
+
+Example output from ar status
+
+  autoroute off rows=5 dup=12 better=3 flood=0/10s
+
+Here, selection and limiting are both off. The cache contains five rows.
+The repeater observed 12 local duplicate copies, including three better
+copies. The summary includes the first row when it fits. Use ar status 1
+to read it separately.
+
+Example route row from ar status 2
+
+  2/5 A1B2C3D4E5F6 RX 3x2 snr=-6dB n=4 12s 112233445566
+
+This is row 2 of 5. The next 12 hex digits identify the peer by the first
+six bytes of its public key. The three two-byte hop IDs are 1122, 3344
+and 5566. The latest of four samples arrived 12 seconds ago at -6 dB.
+Zero-hop means no intermediate repeater. Long rows show a page number.
+
+  TX     Current outbound path to the client
+  ALT    Other outbound path learned within the last 30 minutes
+  OLD    Expired outbound alternative, excluded from failover
+  RX     Observed inbound path, never reversed to invent a TX path
+
+Current client paths appear first. Recent history covers four peers with
+up to three RX and three TX paths each. Unknown paths are omitted.
+
+Example output from ar stats
+
+  rx=47 dup=12 held=0 better=3 busy=0 ok=5 miss=1 switch=0
+
+Local counters since boot
+
+  rx       Accepted local floods examined
+  dup      Matching copies observed within the collection window
+  held     Packets held for selection
+  better   Better copies observed, including observations while off
+  busy     No free slot for an observation or tracked reply
+  ok       Tracked direct CLI replies acknowledged
+  miss     Tracked replies that timed out
+  switch   Fallbacks to an alternative or to an unknown path
+
+Reliable CLI (RCLI) is required for repeater reply acknowledgment tracking
+and failover. Both SenseCAP Solar builds include RCLI. With selection
+enabled, two consecutive tracked misses on the current path trigger a
+search for a recent alternative. If none is eligible, the repeater clears
+that client path so a later reply can flood.
+This does not repair a companion's saved direct route. Transit selection,
+local duplicate comparison and flood limiting work without RCLI.
+
+FLOOD LIMITS
+
+Use ar flood N with an integer from 0 to 255. For example, ar flood 3
+allows three eligible forwards per source ID in a rolling ten seconds.
+The fourth is dropped while the quota is full. A dropped
+packet stays marked as seen. Changing N clears the active quota history.
+Setting the same value again leaves it intact.
+
+Example output
+
+  autoroute flood 3/10s pass=125 drop=7 unknown=18 overflow=0
+
+  pass       Identified floods admitted for forwarding
+  drop       Floods suppressed by the limit
+  unknown    Floods allowed through without a usable source ID
+  overflow   Admissions using coarser timing, included in pass
+
+The limit applies after normal forwarding checks. Direct traffic, local
+delivery and locally generated replies are unaffected. The counters
+pause when the limit is zero.
+
+Peer messages, requests, responses, PATH packets, advertisements and
+anonymous requests share a quota by the first byte of the source key.
+Two senders with that byte in common share the quota, even with longer
+hop IDs. Group traffic and standalone ACKs lack an attributable sender
+and bypass the limit. The first relay in a path is not the source.
+
+The limiter holds 128 precise timestamps across all sources. If those
+slots fill, additional admissions use ten-second buckets and may remain
+charged for up to 20 seconds. Check overflow if drops seem excessive.
+
+INSTALLATION AND BUILD
+
+Apply one patch from the source root. Run the matching check first.
+
+Previous autoroute build with ar and ar flood already installed
+
+  git apply --check meshcore-v1.19-transit-upgrade.patch
+  git apply meshcore-v1.19-transit-upgrade.patch
+
+Clean lmartini/meshcore-loraota v1.19.0 LoRaOTA v2.7.3 checkout
+Base commit 11a5c1f9ff5be90e24f01290b7bc80e4fb636a07
+
+  git apply --check meshcore-v1.19-transit-repeater-full.patch
+  git apply meshcore-v1.19-transit-repeater-full.patch
+
+Build the environment matching the deployed repeater. Examples
+
+  pio run -e SenseCap_Solar_repeater
+  pio run -e SenseCap_Solar_repeater_loraota
+  pio run -e RAK_4631_repeater
+
+RESOURCE USE AND TEST RESULTS
+
+Transit selection adds eight bytes of static RAM for two counters, no
+extra packet buffers and no scheduled wait. It scans the existing queue,
+bounded by the 32-packet pool. Actual latency depends on radio airtime,
+channel access, CPU work and the route selected.
+
+The following linked sizes are in bytes. Added flash is for the transit
+upgrade alone, relative to the earlier ar and flood build.
+
+  PlatformIO environment                 RAM        Flash   Added flash
+  SenseCap_Solar_repeater             41,092      410,372        1,056
+  SenseCap_Solar_repeater_loraota     41,172      415,204        1,040
+  RAK_4631_repeater                   43,968      530,688        1,024
+  RAK_3401_repeater                   42,236      493,464        1,024
+  ProMicro_E22_900M33S_repeater       41,184      434,960        1,024
+  Xiao_nrf52_repeater                 42,272      450,732        1,024
+  Xiao_S3_WIO_repeater                69,464    1,209,205          692
+
+For the complete feature set, the RAK4631 build used 3,432 additional
+bytes of static RAM and 15,696 additional bytes of flash compared with
+the original build. The flood limiter accounts for 1,184 RAM bytes.
+
+All seven builds above passed. The 171 repeater configurations share the
+same handler. Only the seven listed builds were compiled for this test.
+
+In a simulation with original v1.19 companion code, repeater X queued a
+private message via A B C for transmission at 500 ms. A second copy via
+D arrived at 350 ms. With selection on, the sender saved D X. With it
+off, the sender saved A B C X. A copy arriving at 601 ms had no effect.
+Each run produced one relay transmission and an acknowledged delivery.
+On-device CPU time, peak stack use and field RF performance remain
+unmeasured.

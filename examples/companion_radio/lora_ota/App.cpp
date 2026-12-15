@@ -3,6 +3,7 @@
 #include "App.h"
 #include "../ConnectionMode.h"
 #include "Sessions.h"
+#include "SessionCache.h"
 #include "TransferClock.h"
 #include <esp_timer.h>
 #include <math.h>
@@ -387,11 +388,19 @@ void receivedReply(const uint8_t peer[32],const char* name,const char* text) {
   Entry e{};bool matched=false;
   for(auto& p:pending)if(capture(p,peer,name,text,millis(),e)){matched=true;break;}
   if(!matched)return;
-  unsigned i=0;while(i<entry_count&&memcmp(entries[i].peer,peer,32))++i;
-  if(i==entry_count){if(entry_count==MAX_SESSIONS){message("Session list full; use ota forget all");return;}++entry_count;}
-  entries[i]=e;chosen=i;frequency=e.session.frequency;
-  // Keys remain private unless explicitly exported by the user.
-  message(persist()?"OTA session captured and saved":"Session captured; NVS save failed");
+  const bool replacing=entry_count==MAX_SESSIONS;
+  char replaced[32];
+  chosen=storeCapturedSession(entries,entry_count,e,replaced,sizeof(replaced));
+  frequency=e.session.frequency;
+  // Eviction shifts saved indexes; old discovery rows and selections are stale.
+  seen_count=0;have_session=false;
+  const bool saved=persist();
+  if(replacing && replaced[0]) {
+    char text[96];
+    snprintf(text,sizeof(text),saved?"OTA saved; replaced oldest: %s":
+             "OTA captured; save failed; replaced in RAM: %s",replaced);
+    message(text);
+  } else message(saved?"OTA session captured and saved":"Session captured; NVS save failed");
 }
 #if defined(ESP32) && defined(Vision_Master_E290)
 void prepareBatterySleep() {

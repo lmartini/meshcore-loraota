@@ -281,6 +281,7 @@ File file = openRead(_getContactsChannelsFS(), "/contacts3");
         if (!success) break; // EOF
 
         c.id = mesh::Identity(pub_key);
+        c.manual_path = unused == 0xA5;  // formerly reserved byte in contacts3
         if (!host->onContactLoaded(c)) full = true;
       }
       file.close();
@@ -303,6 +304,7 @@ void DataStore::saveContacts(DataStoreHost* host, bool (*filter)(const ContactIn
       success = success && (file.write((uint8_t *)&c.name, 32) == 32);
       success = success && (file.write(&c.type, 1) == 1);
       success = success && (file.write(&c.flags, 1) == 1);
+      unused = c.manual_path ? 0xA5 : 0;
       success = success && (file.write(&unused, 1) == 1);
       success = success && (file.write((uint8_t *)&c.sync_since, 4) == 4);
       success = success && (file.write((uint8_t *)&c.out_path_len, 1) == 1);

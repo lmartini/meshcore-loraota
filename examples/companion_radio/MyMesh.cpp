@@ -206,7 +206,13 @@ void MyMesh::updateContactFromFrame(ContactInfo &contact, uint32_t& last_mod, co
   i += PUB_KEY_SIZE;
   contact.type = frame[i++];
   contact.flags = frame[i++];
-  contact.out_path_len = frame[i++];
+  uint8_t n = frame[i++];
+  if (n != contact.out_path_len || (n != OUT_PATH_UNKNOWN &&
+      memcmp(contact.out_path, &frame[i], (n & 63) * (1 + (n >> 6))))) {
+    routes.cancel(contact.id.pub_key);
+    contact.manual_path = n != OUT_PATH_UNKNOWN;
+  }
+  contact.out_path_len = n;
   memcpy(contact.out_path, &frame[i], MAX_PATH_SIZE);
   i += MAX_PATH_SIZE;
   memcpy(contact.name, &frame[i], 32);
@@ -349,7 +355,8 @@ uint8_t MyMesh::getAutoAddMaxHops() const {
 }
 
 void MyMesh::onContactOverwrite(const uint8_t* pub_key) {
-    _store->deleteBlobByKey(pub_key, PUB_KEY_SIZE); // delete from storage
+  routes.cancel(pub_key);
+  _store->deleteBlobByKey(pub_key, PUB_KEY_SIZE); // delete from storage
   if (_serial && _serial->isConnected()) {
     out_frame[0] = PUSH_CODE_CONTACT_DELETED;
     memcpy(&out_frame[1], pub_key, PUB_KEY_SIZE);
@@ -425,6 +432,7 @@ ContactInfo*  MyMesh::processAck(const uint8_t *data) {
       _serial->writeFrame(out_frame, 9);
 
       // NOTE: the same ACK can be received multiple times!
+      routes.success(mesh::RouteCache::MSG_ACK, expected_ack_table[i].ack);
       expected_ack_table[i].ack = 0; // clear expected hash, now that we have received ACK
       return expected_ack_table[i].contact;
     }
@@ -522,11 +530,19 @@ void MyMesh::sendFloodScoped(const mesh::GroupChannel& channel, mesh::Packet* pk
 void MyMesh::onMessageRecv(const ContactInfo &from, mesh::Packet *pkt, uint32_t sender_timestamp,
                            const char *text) {
   markConnectionActive(from); // in case this is from a server, and we have a connection
+#ifdef MESHCORE_LORA_OTA_COMPANION
+  // Legacy management replies can arrive as ordinary authenticated peer text.
+  // Capture still requires a matching pending request, peer and CLI prefix.
+  companion_ota::receivedReply(from.id.pub_key, from.name, text);
+#endif
   queueMessage(from, TXT_TYPE_PLAIN, pkt, sender_timestamp, NULL, 0, text);
 }
 
 void MyMesh::onCommandDataRecv(const ContactInfo &from, mesh::Packet *pkt, uint32_t sender_timestamp, const char *text) {
   markConnectionActive(from); // in case this is from a server, and we have a connection
+  const uint32_t token = strlen(text) >= 3 && text[2] == '|'
+      ? uint8_t(text[0])*256u+uint8_t(text[1]) : 0;
+  routes.success(mesh::RouteCache::COMMAND_REPLY, token, from.id.pub_key);
 #ifdef MESHCORE_LORA_OTA_COMPANION
   companion_ota::receivedReply(from.id.pub_key, from.name, text);
 #endif
@@ -692,11 +708,13 @@ void MyMesh::onContactResponse(const ContactInfo &contact, const uint8_t *data, 
   uint32_t tag;
   memcpy(&tag, data, 4);
 
+  routes.success(mesh::RouteCache::REQ_REPLY, tag, contact.id.pub_key);
   if (pending_login && memcmp(&pending_login, contact.id.pub_key, 4) == 0) { // check for login response
 #ifdef RCLI
     rcliAcceptLogin(contact, data, len);
 #endif
     // yes, is response to pending sendLogin()
+    routes.success(mesh::RouteCache::LOGIN_REPLY, 0, contact.id.pub_key);
     pending_login = 0;
 
     int i = 0;
@@ -781,6 +799,7 @@ void MyMesh::onContactResponse(const ContactInfo &contact, const uint8_t *data, 
 }
 
 bool MyMesh::onContactPathRecv(ContactInfo& contact, uint8_t* in_path, uint8_t in_path_len, uint8_t* out_path, uint8_t out_path_len, uint8_t extra_type, uint8_t* extra, uint8_t extra_len) {
+  routes.learn(contact.id.pub_key, out_path, out_path_len, millis());
   if (extra_type == PAYLOAD_TYPE_RESPONSE && extra_len > 4) {
     uint32_t tag;
     memcpy(&tag, extra, 4);
@@ -804,7 +823,9 @@ bool MyMesh::onContactPathRecv(ContactInfo& contact, uint8_t* in_path, uint8_t i
 
         _serial->writeFrame(out_frame, i);
       }
-      return false;  // DON'T send reciprocal path!
+      if (routes.enabled && !contact.manual_path && mesh::Packet::isValidPathLen(out_path_len))
+        return BaseChatMesh::onContactPathRecv(contact, in_path, in_path_len, out_path, out_path_len, 0, nullptr, 0);
+      return false;  // advisory only while disabled or pinned
     }
   }
   // let base class handle received path and data
@@ -982,6 +1003,8 @@ void MyMesh::begin() {
 
   // load persisted prefs
   _store->loadPrefs(_prefs);
+  routeCache = &routes;
+  routes.set(_prefs.route_select == 1);
   sensors.node_lat = _prefs.node_lat;
   sensors.node_lon = _prefs.node_lon;
 
@@ -1092,7 +1115,7 @@ void MyMesh::handleCmdFrame(size_t len) {
     i += 12;
     StrHelper::strzcpy((char *)&out_frame[i], board.getManufacturerName(), 40);
     i += 40;
-    StrHelper::strzcpy((char *)&out_frame[i], FIRMWARE_VERSION, 20);
+    StrHelper::strzcpy((char *)&out_frame[i], MC_DEVICE_INFO_VERSION, 20);
     i += 20;
     out_frame[i++] = _prefs.isRepeatEn() ? 1 : 0;   // v9+
     out_frame[i++] = _prefs.path_hash_mode;  // v10+
@@ -1173,17 +1196,31 @@ void MyMesh::handleCmdFrame(size_t len) {
       if (txt_type == TXT_TYPE_CLI_DATA || txt_type == TXT_TYPE_CLI_COMMAND) {
         msg_timestamp = getRTCClock()->getCurrentTimeUnique(); // Use node's RTC instead of app timestamp to avoid tripping replay protection
         result = sendCommandData(*recipient, msg_timestamp, attempt, txt_type, text, est_timeout);
-#ifdef MESHCORE_LORA_OTA_COMPANION
-        if (result != MSG_SEND_FAILED) companion_ota::sentCommand(recipient->id.pub_key, text);
-#endif
         expected_ack = 0; // no Ack expected
       } else {
         result = sendMessage(*recipient, msg_timestamp, attempt, text, expected_ack, est_timeout);
       }
+#ifdef MESHCORE_LORA_OTA_COMPANION
+      // Repeaters accept both plain-text and explicit CLI management commands.
+      if (result != MSG_SEND_FAILED) companion_ota::sentCommand(recipient->id.pub_key, text);
+#endif
       // TODO: add expected ACK to table
       if (result == MSG_SEND_FAILED) {
         writeErrFrame(ERR_CODE_TABLE_FULL);
       } else {
+        if (result == MSG_SEND_SENT_DIRECT && !recipient->manual_path) {
+          if (expected_ack) routes.track(*recipient, mesh::RouteCache::MSG_ACK, expected_ack, millis(), est_timeout);
+          else if (txt_type == TXT_TYPE_CLI_DATA || txt_type == TXT_TYPE_CLI_COMMAND) {
+            // A transport prefix identifies the reply. For clients without a
+            // prefix track one outstanding read per peer, never a silent write.
+            bool tagged = tlen >= 3 && text[2] == '|';
+            if (tagged || !strcmp(text,"ver") || !strncmp(text,"get ",4) ||
+                mesh::RouteCache::isReadCommand(text))
+              routes.track(*recipient, mesh::RouteCache::COMMAND_REPLY,
+                  tagged ? uint8_t(text[0])*256u+uint8_t(text[1]) : 0, millis(), est_timeout);
+          }
+        }
+        if (result == MSG_SEND_SENT_FLOOD && routes.enabled) est_timeout += 2*mesh::RouteCache::WINDOW;
         if (expected_ack) {
           expected_ack_table[next_ack_idx].msg_sent = _ms->getMillis(); // add to circular table
           expected_ack_table[next_ack_idx].ack = expected_ack;
@@ -1347,7 +1384,7 @@ void MyMesh::handleCmdFrame(size_t len) {
     uint8_t *pub_key = &cmd_frame[1];
     ContactInfo *recipient = lookupContactByPubKey(pub_key, PUB_KEY_SIZE);
     if (recipient) {
-      recipient->out_path_len = OUT_PATH_UNKNOWN;
+      resetPathTo(*recipient);
       // recipient->lastmod = ??   shouldn't be needed, app already has this version of contact
       dirty_contacts_expiry = futureMillis(LAZY_CONTACTS_WRITE_DELAY);
       writeOKFrame();
@@ -1355,6 +1392,11 @@ void MyMesh::handleCmdFrame(size_t len) {
       writeErrFrame(ERR_CODE_NOT_FOUND); // unknown contact
     }
   } else if (cmd_frame[0] == CMD_ADD_UPDATE_CONTACT && len >= 1 + 32 + 2 + 1) {
+    if (len < 36 + MAX_PATH_SIZE + 32 + 4 ||
+        (cmd_frame[35] != OUT_PATH_UNKNOWN && !mesh::Packet::isValidPathLen(cmd_frame[35]))) {
+      writeErrFrame(ERR_CODE_ILLEGAL_ARG);
+      return;
+    }
     uint8_t *pub_key = &cmd_frame[1];
     ContactInfo *recipient = lookupContactByPubKey(pub_key, PUB_KEY_SIZE);
     uint32_t last_mod = getRTCClock()->getCurrentTime();  // fallback value if not present in cmd_frame
@@ -1364,7 +1406,8 @@ void MyMesh::handleCmdFrame(size_t len) {
       dirty_contacts_expiry = futureMillis(LAZY_CONTACTS_WRITE_DELAY);
       writeOKFrame();
     } else {
-      ContactInfo contact;
+      ContactInfo contact{};
+      contact.out_path_len = OUT_PATH_UNKNOWN;
       updateContactFromFrame(contact, last_mod, cmd_frame, len);
       contact.lastmod = last_mod;
       contact.sync_since = 0;
@@ -1379,6 +1422,7 @@ void MyMesh::handleCmdFrame(size_t len) {
     uint8_t *pub_key = &cmd_frame[1];
     ContactInfo *recipient = lookupContactByPubKey(pub_key, PUB_KEY_SIZE);
     if (recipient && removeContact(*recipient)) {
+      routes.cancel(pub_key);
       _store->deleteBlobByKey(pub_key, PUB_KEY_SIZE);
       dirty_contacts_expiry = futureMillis(LAZY_CONTACTS_WRITE_DELAY);
       writeOKFrame();
@@ -1611,6 +1655,9 @@ void MyMesh::handleCmdFrame(size_t len) {
     if (recipient) {
       uint32_t est_timeout;
       int result = sendLogin(*recipient, password, est_timeout);
+      if (result == MSG_SEND_SENT_DIRECT && !recipient->manual_path)
+        routes.track(*recipient, mesh::RouteCache::LOGIN_REPLY, 0, millis(), est_timeout);
+      if (result == MSG_SEND_SENT_FLOOD && routes.enabled) est_timeout += 2*mesh::RouteCache::WINDOW;
       if (result == MSG_SEND_FAILED) {
         writeErrFrame(ERR_CODE_TABLE_FULL);
       } else {
@@ -1662,6 +1709,9 @@ void MyMesh::handleCmdFrame(size_t len) {
     if (recipient) {
       uint32_t tag, est_timeout;
       int result = sendRequest(*recipient, REQ_TYPE_GET_STATUS, tag, est_timeout);
+      if (result == MSG_SEND_SENT_DIRECT && !recipient->manual_path)
+        routes.track(*recipient, mesh::RouteCache::REQ_REPLY, tag, millis(), est_timeout);
+      if (result == MSG_SEND_SENT_FLOOD && routes.enabled) est_timeout += 2*mesh::RouteCache::WINDOW;
       if (result == MSG_SEND_FAILED) {
         writeErrFrame(ERR_CODE_TABLE_FULL);
       } else {
@@ -1691,6 +1741,7 @@ void MyMesh::handleCmdFrame(size_t len) {
       auto save = recipient->out_path_len;    // temporarily force sendRequest() to flood
       recipient->out_path_len = OUT_PATH_UNKNOWN;
       int result = sendRequest(*recipient, req_data, sizeof(req_data), tag, est_timeout);
+      if (result == MSG_SEND_SENT_FLOOD && routes.enabled) est_timeout += 2*mesh::RouteCache::WINDOW;
       recipient->out_path_len = save;
       if (result == MSG_SEND_FAILED) {
         writeErrFrame(ERR_CODE_TABLE_FULL);
@@ -1712,6 +1763,9 @@ void MyMesh::handleCmdFrame(size_t len) {
     if (recipient) {
       uint32_t tag, est_timeout;
       int result = sendRequest(*recipient, REQ_TYPE_GET_TELEMETRY_DATA, tag, est_timeout);
+      if (result == MSG_SEND_SENT_DIRECT && !recipient->manual_path)
+        routes.track(*recipient, mesh::RouteCache::REQ_REPLY, tag, millis(), est_timeout);
+      if (result == MSG_SEND_SENT_FLOOD && routes.enabled) est_timeout += 2*mesh::RouteCache::WINDOW;
       if (result == MSG_SEND_FAILED) {
         writeErrFrame(ERR_CODE_TABLE_FULL);
       } else {
@@ -1753,6 +1807,9 @@ void MyMesh::handleCmdFrame(size_t len) {
       uint8_t *req_data = &cmd_frame[1 + PUB_KEY_SIZE];
       uint32_t tag, est_timeout;
       int result = sendRequest(*recipient, req_data, len - (1 + PUB_KEY_SIZE), tag, est_timeout);
+      if (result == MSG_SEND_SENT_DIRECT && !recipient->manual_path)
+        routes.track(*recipient, mesh::RouteCache::REQ_REPLY, tag, millis(), est_timeout);
+      if (result == MSG_SEND_SENT_FLOOD && routes.enabled) est_timeout += 2*mesh::RouteCache::WINDOW;
       if (result == MSG_SEND_FAILED) {
         writeErrFrame(ERR_CODE_TABLE_FULL);
       } else {
@@ -2114,6 +2171,16 @@ bool MyMesh::handleCommand(const char* command, uint32_t sender_timestamp, char*
     *reply = 0;
     command += 3;
   }
+
+  if (routes.command(command, reply, true, millis(), getTotalContactSlots(),
+      [this](int i) { return routeContact(i); },
+      [this](bool on) {
+        uint8_t old = _prefs.route_select;
+        _prefs.route_select = on;
+        if (savePrefsVerified()) return true;
+        _prefs.route_select = old;
+        return false;
+      })) return true;
 
 #if defined(ESP32) && defined(Vision_Master_E290)
   if (e290_battery::command(command, reply, 128)) return true;
@@ -2708,6 +2775,13 @@ void MyMesh::checkSerialInterface() {
 }
 
 void MyMesh::loop() {
+  routes.tick(millis(), [this](const uint8_t* k) {
+      auto c = lookupContactByPubKey(k, PUB_KEY_SIZE);
+      return c && !c->manual_path ? c : nullptr;
+    }, [this](ContactInfo& c) {
+      c.lastmod = getRTCClock()->getCurrentTime();
+      onContactPathUpdated(c);
+    });
 #ifdef MESHCORE_LORA_OTA_COMPANION
   if (!companion_ota::active()) BaseChatMesh::loop();
 #else
@@ -2742,5 +2816,5 @@ void MyMesh::loop() {
 
 // To check if there is pending work
 bool MyMesh::hasPendingWork() const {
-  return _mgr->getOutboundTotal() > 0 || dirty_contacts_expiry != 0;
+  return routes.pending() || _mgr->getOutboundTotal() > 0 || dirty_contacts_expiry != 0;
 }

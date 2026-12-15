@@ -43,13 +43,17 @@
 #endif
 
 #ifndef FIRMWARE_VERSION
-  #define FIRMWARE_VERSION   "v1.19.0-LoraOTA-v2.7.3"
+  #define FIRMWARE_VERSION   "v1.19.0-LoraOTA-v2.8"
 #endif
 
 #define MAX_SEARCH_RESULTS     24
 #define MAX_CONCURRENT_ALERTS   12
 
 class SensorMesh : public mesh::Mesh, public CommonCLICallbacks {
+  mesh::RouteCache routes;
+  const uint8_t* routePeer(int index) override {
+    return acl.getClientByIdx(matching_peer_indexes[index])->id.pub_key;
+  }
   CLIReboot _cli_reboot;
 #ifdef RCLI
   friend class rcli::Server<SensorMesh>;

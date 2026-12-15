@@ -12,6 +12,9 @@
 #include <string.h>
 #include <stdio.h>
 
+// Early reset snapshot; ProMicro does not call pwrmgtInit().
+extern uint32_t g_nrf52_reset_reason;
+
 class RuntimeBatteryGuard {
 public:
 #if defined(EBYTE_E22_900M33S)
@@ -198,6 +201,15 @@ public:
     if (strncmp(command, "battery", 7) != 0 ||
         (command[7] && command[7] != '.' && command[7] != ' ')) return false;
     const char* key = command + 7;
+    if (!strcmp(key, " recovery")) {
+      snprintf(reply, reply_len,
+        "fs=%u lock=%u active=%u phase=%s mv=%u elapsed=%lus restarts=%lu clearfail=%lu uptime=%lus reset=0x%lX",
+        fs_ != nullptr, recoveryLocked(), recovery_active_, recovery_phase_,
+        recovery_mv_, (unsigned long)recovery_elapsed_, (unsigned long)recovery_restarts_,
+        (unsigned long)recovery_clear_failures_, (unsigned long)(millis()/1000UL),
+        (unsigned long)g_nrf52_reset_reason);
+      return true;
+    }
     if (!strcmp(key, " config")) {
       snprintf(reply, reply_len, "configured=%s ch=%u addr=0x%02X enabled=%u warn=%u off=%u recover=%u check=%lus delay=%lus",
         externalSource() ? "ina3221" : "cpu", config_.channel, config_.address,
@@ -309,6 +321,11 @@ private:
   static constexpr uint32_t MAGIC = 0x42505431UL; // BPT1
   static constexpr uint32_t VERSION = 2;
   static constexpr uint16_t INVALID_MV = 65535;
+  // RAM-only diagnostics; never change thresholds or persisted lock semantics.
+  bool recovery_active_ = false;
+  const char* recovery_phase_ = "not-entered";
+  uint16_t recovery_mv_ = INVALID_MV;
+  uint32_t recovery_elapsed_ = 0, recovery_restarts_ = 0, recovery_clear_failures_ = 0;
   bool cpu_fallback_ = false;
   void (*prepare_monitor_)() = nullptr;
   static_assert(sizeof(Settings) == 20, "Battery settings must be 16 bytes");
@@ -445,6 +462,13 @@ private:
   void waitForExternalRecovery(void (*feedWatchdog)()) {
     holdExternalRadioReset();
     bool locked = recoveryLocked();
+    recovery_active_ = true;
+    struct ActiveScope { bool& active; ~ActiveScope() { active = false; } } scope{recovery_active_};
+    recovery_elapsed_ = recovery_restarts_ = recovery_clear_failures_ = 0;
+    recovery_phase_ = "entry";
+    Serial.printf("Battery: INA recovery entry ch=%u addr=0x%02X saved_lock=%u reset=0x%lX uptime=%lus\n",
+                  config_.channel, config_.address, locked, (unsigned long)g_nrf52_reset_reason,
+                  (unsigned long)(millis()/1000UL));
     bool stable = false;
     TickType_t stable_since = 0;
     unsigned report_ticks = 0;
@@ -452,20 +476,27 @@ private:
     for (;;) {
       if (feedWatchdog) feedWatchdog();
       serviceExternalRecoveryCLI();
-      if (!config_.enabled) return; // keep any existing marker for next enable
+      if (!config_.enabled) { recovery_phase_ = "disabled"; return; } // preserve marker
       if (saved_sequence != sequence_) {
         saved_sequence = sequence_;
+        if (stable) ++recovery_restarts_;
+        Serial.println("Battery: recovery timer restarted: settings changed");
+        recovery_elapsed_ = 0;
         stable = false; // settings changed: qualify against the new values
       }
       const uint16_t mv = voltage();
+      recovery_mv_ = mv;
 #if defined(EBYTE_E22_900M33S)
       // Keep any existing recovery marker, but do not hold the device hostage
       // to a disconnected sensor. Requalify if the monitor returns.
-      if (mv == INVALID_MV) { warnE22MissingBattery(); return; }
+      if (mv == INVALID_MV) { recovery_phase_ = "ina-missing"; warnE22MissingBattery(); return; }
 #endif
       if (cpu_fallback_) {
         // Missing INA alone must not lock out RAK/XIAO and other boards.
         // Preserve an existing marker for when the external sensor returns.
+        if (stable) ++recovery_restarts_;
+        recovery_elapsed_ = 0;
+        recovery_phase_ = "cpu-fallback";
         stable = false;
         if (mv > 3300 && mv <= 5000) return;
         vTaskDelay(pdMS_TO_TICKS(1000));
@@ -473,6 +504,7 @@ private:
       }
       const bool healthy = validExternalReading(mv) && mv >= config_.recovery_mv;
       if (!locked && fs_ && healthy) {
+        recovery_phase_ = "healthy-boot";
         Serial.printf("Battery: healthy boot at %u mV; no recovery lock\n", mv);
         return;
       }
@@ -486,12 +518,27 @@ private:
       const TickType_t now = xTaskGetTickCount();
       const TickType_t hold_ticks = config_.delay_seconds * pdMS_TO_TICKS(1000UL);
       if (!healthy || !persisted) {
+        if (stable) {
+          ++recovery_restarts_;
+          Serial.printf("Battery: recovery timer restarted: mv=%u require=%u stored=%u\n",
+                        mv, config_.recovery_mv, persisted);
+        }
+        recovery_phase_ = persisted ? "below-recover" : "lock-save-failed";
+        recovery_elapsed_ = 0;
         stable = false;
       } else {
         if (!stable) { stable_since = now; stable = true; }
-        if ((TickType_t)(now - stable_since) >= hold_ticks && clearExternalRecovery()) {
-          Serial.printf("Battery: recovered at %u mV; lock cleared\n", mv);
-          return;
+        recovery_elapsed_ = (TickType_t)(now - stable_since) / pdMS_TO_TICKS(1000UL);
+        recovery_phase_ = "holding";
+        if ((TickType_t)(now - stable_since) >= hold_ticks) {
+          if (clearExternalRecovery()) {
+            recovery_phase_ = "recovered";
+            Serial.printf("Battery: recovered at %u mV; lock cleared\n", mv);
+            return;
+          }
+          recovery_phase_ = "lock-clear-failed";
+          if (recovery_clear_failures_++ == 0)
+            Serial.println("Battery: recovery voltage/time satisfied but lock removal failed");
         }
       }
       if ((report_ticks++ % 5) == 0) {

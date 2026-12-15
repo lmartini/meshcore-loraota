@@ -124,7 +124,7 @@ class Sessions {
   }
 };
 struct Reply {
-  bool used = false, active = false;
+  bool used = false, active = false, replyFlood = false;
   uint8_t key[KEY_SIZE];
   uint32_t nonce = 0, requestTime = 0, replyTime = 0;
   uint32_t born = 0, lastSend = 0, wait = 0;

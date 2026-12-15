@@ -50,6 +50,23 @@ public:
   const std::string& text() const { return _text; }
 };
 
+// Native builds omit the hardware radio CLI. Only exercise the serializer here.
+bool CommonRadioPrefs::setByKey(const char*, const char*) { return false; }
+bool CommonRadioPrefs::getByKey(const char*, char*, size_t) { return false; }
+
+TEST(CompanionNodePrefs, RouteSelectionIsOptInAndPersists) {
+  NodePrefs saved;
+  EXPECT_EQ(0, saved.route_select);
+  saved.route_select = 1;
+  CaptureStream output;
+  ASSERT_TRUE(saved.saveSerial(output));
+  ASSERT_NE(std::string::npos, output.text().find("route_select:1"));
+  ReplayStream input(output.text().c_str());
+  NodePrefs loaded;
+  ASSERT_TRUE(loaded.loadSerial(input));
+  EXPECT_EQ(1, loaded.route_select);
+}
+
 #if 0
 // Re-enable test once we can SET fem_ values in companion
 TEST(CompanionNodePrefs, RxGainSettingsRoundTripIndependently) {

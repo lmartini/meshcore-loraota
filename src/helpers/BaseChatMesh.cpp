@@ -396,10 +396,12 @@ bool BaseChatMesh::onPeerPathRecv(mesh::Packet* packet, int sender_idx, const ui
 bool BaseChatMesh::onContactPathRecv(ContactInfo& from, uint8_t* in_path, uint8_t in_path_len, uint8_t* out_path, uint8_t out_path_len, uint8_t extra_type, uint8_t* extra, uint8_t extra_len) {
   // NOTE: default impl, we just replace the current 'out_path' regardless, whenever sender sends us a new out_path.
   // FUTURE: could store multiple out_paths per contact, and try to find which is the 'best'(?)
-  from.out_path_len = mesh::Packet::copyPath(from.out_path, out_path, out_path_len);  // store a copy of path, for sendDirect()
-  from.lastmod = getRTCClock()->getCurrentTime();
-
-  onContactPathUpdated(from);
+  if (!routeCache || !routeCache->enabled || !from.manual_path) {
+    from.out_path_len = mesh::Packet::copyPath(from.out_path, out_path, out_path_len);
+    from.manual_path = false;
+    from.lastmod = getRTCClock()->getCurrentTime();
+    onContactPathUpdated(from);
+  }
 
   if (extra_type == PAYLOAD_TYPE_ACK && extra_len >= 4) {
     // also got an encoded ACK!
@@ -913,6 +915,8 @@ void BaseChatMesh::checkConnections() {
 }
 
 void BaseChatMesh::resetPathTo(ContactInfo& recipient) {
+  recipient.manual_path = false;
+  if (routeCache) routeCache->cancel(recipient.id.pub_key);
   recipient.out_path_len = OUT_PATH_UNKNOWN;
 }
 

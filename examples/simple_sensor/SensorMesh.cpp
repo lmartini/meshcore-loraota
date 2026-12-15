@@ -562,6 +562,16 @@ void SensorMesh::handleCommand(ClientInfo* from, uint32_t sender_timestamp, char
   if (_cli_reboot.handle(command, reply, !from || from->isAdmin(),
                          millis(), getRTCClock()->getCurrentTime())) return;
 
+  if (routes.command(command, reply, !from || from->isAdmin(), millis(), acl.getNumClients(),
+      [this](int i) { return acl.getClientByIdx(i); },
+      [this](bool on) {
+        uint8_t old = _prefs.route_select;
+        _prefs.route_select = on;
+        if (_cli.savePrefs(_fs)) return true;
+        _prefs.route_select = old;
+        return false;
+      })) return;
+
   if (strcmp(command, "rcli status") == 0) {
 #ifdef RCLI
     _rcli.status(from ? from->id.pub_key : nullptr, millis(), reply, 128);
@@ -844,7 +854,7 @@ void SensorMesh::onPeerDataRecv(mesh::Packet* packet, uint8_t type, int sender_i
           if (ota_reply) nrf52_lora_ota::waitForReply(reply);
 #endif
           if (reply) {
-            if (from->out_path_len == OUT_PATH_UNKNOWN) {
+            if ((routes.enabled && packet->isRouteFlood()) || from->out_path_len == OUT_PATH_UNKNOWN) {
               sendFloodReply(reply, CLI_REPLY_DELAY_MILLIS, packet->getPathHashSize());
             } else {
               sendDirect(reply, from->out_path, from->out_path_len, CLI_REPLY_DELAY_MILLIS);
@@ -914,6 +924,7 @@ bool SensorMesh::onPeerPathRecv(mesh::Packet* packet, int sender_idx, const uint
   MESH_DEBUG_PRINTLN("PATH to contact, path_len=%d", (uint32_t) path_len);
   // NOTE: for this impl, we just replace the current 'out_path' regardless, whenever sender sends us a new out_path.
   // FUTURE: could store multiple out_paths per contact, and try to find which is the 'best'(?)
+  routes.learn(from->id.pub_key, path, path_len, millis());
   from->out_path_len = mesh::Packet::copyPath(from->out_path, path, path_len);  // store a copy of path, for sendDirect()
   from->last_activity = getRTCClock()->getCurrentTime();
 
@@ -927,7 +938,7 @@ bool SensorMesh::onPeerPathRecv(mesh::Packet* packet, int sender_idx, const uint
   if (extra_type == PAYLOAD_TYPE_ACK && extra_len >= 4) {
     uint32_t ack;
     memcpy(&ack, extra, 4);
-    _rcli.ack(ack);
+    if (_rcli.ack(ack)) routes.success(mesh::RouteCache::SERVER_ACK, ack);
   }
 #endif
   // NOTE: no reciprocal path send!!
@@ -936,6 +947,7 @@ bool SensorMesh::onPeerPathRecv(mesh::Packet* packet, int sender_idx, const uint
 
 void SensorMesh::onAckRecv(mesh::Packet* packet, uint32_t ack_crc) {
 #ifdef RCLI
+  routes.success(mesh::RouteCache::SERVER_ACK, ack_crc);
   if (_rcli.ack(ack_crc)) { packet->markDoNotRetransmit(); return; }
 #endif
   if (num_alert_tasks > 0) {
@@ -1002,6 +1014,8 @@ void SensorMesh::begin(FILESYSTEM* fs) {
   _fs = fs;
   // load persisted prefs
   _cli.loadPrefs(_fs);
+  routeCache = &routes;
+  routes.set(_prefs.route_select == 1);
 
   acl.load(_fs, self_id);
   region_map.load(_fs);
@@ -1178,6 +1192,10 @@ void SensorMesh::loop() {
   }
 
   mesh::Mesh::loop();
+#ifdef RCLI
+  routes.tick(millis(), [this](const uint8_t* k) { return acl.getClient(k, PUB_KEY_SIZE); },
+      [this](ClientInfo&) { dirty_contacts_expiry = futureMillis(LAZY_CONTACTS_WRITE_DELAY); });
+#endif
 #ifdef RCLI
   _rcli.loop(*this, millis());
 #endif

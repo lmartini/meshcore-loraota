@@ -38,6 +38,13 @@ int Mesh::searchChannelsByHash(const uint8_t* hash, GroupChannel channels[], int
   return 0;  // not found
 }
 
+bool Mesh::collectRoute(Packet* pkt, const uint8_t* peer, bool allowDelay) {
+  uint32_t now = _ms->getMillis();
+  if (!routeCache->begin(pkt, peer, now, allowDelay && _mgr->getFreeCount() >= 3)) return false;
+  _mgr->queueInbound(pkt, now + RouteCache::WINDOW);
+  return true;
+}
+
 DispatcherAction Mesh::onRecvPacket(Packet* pkt) {
   if (pkt->isRouteDirect() && pkt->getPayloadType() == PAYLOAD_TYPE_TRACE) {
     if (pkt->path_len < MAX_PATH_SIZE) {
@@ -109,6 +116,9 @@ DispatcherAction Mesh::onRecvPacket(Packet* pkt) {
     return ACTION_RELEASE;   // this node is NOT the next hop (OR this packet has already been forwarded), so discard.
   }
 
+  // Only a retained, already authenticated packet may bypass the seen
+  // check. Run normal region/peer lookup and authentication again at delivery.
+  bool resumed = routeCache && pkt->isRouteFlood() && routeCache->resume(pkt);
   if (pkt->isRouteFlood() && filterRecvFloodPacket(pkt)) return ACTION_RELEASE;
 
   DispatcherAction action = ACTION_RELEASE;
@@ -138,12 +148,11 @@ DispatcherAction Mesh::onRecvPacket(Packet* pkt) {
       uint8_t* macAndData = &pkt->payload[i];   // MAC + encrypted data 
       if (i + CIPHER_MAC_SIZE >= pkt->payload_len) {
         MESH_DEBUG_PRINTLN("%s Mesh::onRecvPacket(): incomplete data packet", getLogDateTime());
-      } else if (!_tables->wasSeen(pkt)) {
-        _tables->markSeen(pkt);
-        // NOTE: this is a 'first packet wins' impl. When receiving from multiple paths, the first to arrive wins.
-        //       For flood mode, the path may not be the 'best' in terms of hops.
-        // FUTURE: could send back multiple paths, using createPathReturn(), and let sender choose which to use(?)
-
+      } else if (!resumed && _tables->wasSeen(pkt)) {
+        if (routeCache && pkt->isRouteFlood() && self_id.isHashMatch(&dest_hash))
+          routeCache->duplicate(*pkt, _ms->getMillis());
+      } else {
+        if (!resumed) _tables->markSeen(pkt);
         if (self_id.isHashMatch(&dest_hash)) {
           // scan contacts DB, for all matching hashes of 'src_hash' (max 4 matches supported ATM)
           int num = searchPeersByHash(&src_hash);
@@ -157,6 +166,13 @@ DispatcherAction Mesh::onRecvPacket(Packet* pkt) {
             uint8_t data[MAX_PACKET_PAYLOAD];
             int len = Utils::MACThenDecrypt(secret, data, macAndData, pkt->payload_len - i);
             if (len > 0) {  // success!
+              if (!resumed && routeCache && pkt->isRouteFlood()) {
+                const uint8_t type = pkt->getPayloadType();
+                // CLI commands have side effects. Never delay or replay one.
+                bool wait = type == PAYLOAD_TYPE_REQ || type == PAYLOAD_TYPE_PATH ||
+                    (type == PAYLOAD_TYPE_TXT_MSG && len > 5 && (data[4] >> 2) == 0);
+                if (collectRoute(pkt, routePeer(j), wait)) return ACTION_MANUAL_HOLD;
+              }
               if (pkt->getPayloadType() == PAYLOAD_TYPE_PATH) {
                 int k = 0;
                 uint8_t path_len = data[k++];
@@ -166,6 +182,7 @@ DispatcherAction Mesh::onRecvPacket(Packet* pkt) {
                 }
                 uint8_t hash_size = (path_len >> 6) + 1;
                 uint8_t hash_count = path_len & 63;
+                if (k + hash_size*hash_count + 1 > len) break;
                 uint8_t* path = &data[k]; k += hash_size*hash_count;
                 uint8_t extra_type = data[k++] & 0x0F;   // upper 4 bits reserved for future use
                 uint8_t* extra = &data[k];
@@ -190,7 +207,7 @@ DispatcherAction Mesh::onRecvPacket(Packet* pkt) {
             MESH_DEBUG_PRINTLN("%s recv matches no peers, src_hash=%02X", getLogDateTime(), (uint32_t)src_hash);
           }
         }
-        action = routeRecvPacket(pkt);
+        if (!resumed) action = routeRecvPacket(pkt);
       }
       break;
     }
@@ -202,8 +219,11 @@ DispatcherAction Mesh::onRecvPacket(Packet* pkt) {
       uint8_t* macAndData = &pkt->payload[i];   // MAC + encrypted data 
       if (i + 2 >= pkt->payload_len) {
         MESH_DEBUG_PRINTLN("%s Mesh::onRecvPacket(): incomplete data packet", getLogDateTime());
-      } else if (!_tables->wasSeen(pkt)) {
-        _tables->markSeen(pkt);
+      } else if (!resumed && _tables->wasSeen(pkt)) {
+        if (routeCache && pkt->isRouteFlood() && self_id.isHashMatch(&dest_hash))
+          routeCache->duplicate(*pkt, _ms->getMillis());
+      } else {
+        if (!resumed) _tables->markSeen(pkt);
         if (self_id.isHashMatch(&dest_hash)) {
           Identity sender(sender_pub_key);
 
@@ -214,11 +234,13 @@ DispatcherAction Mesh::onRecvPacket(Packet* pkt) {
           uint8_t data[MAX_PACKET_PAYLOAD];
           int len = Utils::MACThenDecrypt(secret, data, macAndData, pkt->payload_len - i);
           if (len > 0) {  // success!
+            if (!resumed && routeCache && pkt->isRouteFlood() &&
+                collectRoute(pkt, sender.pub_key, true)) return ACTION_MANUAL_HOLD;
             onAnonDataRecv(pkt, secret, sender, data, len);
             pkt->markDoNotRetransmit();
           }
         }
-        action = routeRecvPacket(pkt);
+        if (!resumed) action = routeRecvPacket(pkt);
       }
       break;
     }

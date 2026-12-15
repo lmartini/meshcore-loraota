@@ -10,8 +10,8 @@ SHELL := /bin/sh
 
 PIO ?= $(HOME)/.venvs/meshcore/bin/pio
 INSTALL_DIR ?= ../../firmware
-COMPANION_VERSION ?= v3.6
-REPEATER_VERSION ?= v1.19.0-LoraOTA-v2.7.3
+COMPANION_VERSION ?= v3.7
+REPEATER_VERSION ?= v1.19.0-LoraOTA-v2.8
 PYTHON ?= python3
 GH ?= gh
 RELEASE_REPO ?= lmartini/meshcore-loraota
@@ -84,12 +84,17 @@ help:
 	  'Settings: PIO, INSTALL_DIR, COMPANION_VERSION, REPEATER_VERSION' \
 	  'Default install directory: ../../firmware' \
 	  'make release-build RELEASE_TAG=TAG     Clean-build and stage selected images' \
+	  'make release-build-companion RELEASE_TAG=TAG  Stage companion images only' \
 	  'make release-publish RELEASE_TAG=TAG   Upload staged images and publish release' \
 	  'Release directory: $(RELEASE_DIR)/TAG; repository: $(RELEASE_REPO)' \
 	  'See docs/firmware-releases.md before publishing'
 
 # Deliberately separate: normal builds/installs never publish to GitHub.
-.PHONY: release-build release-publish
+.PHONY: release-build release-build-companion release-publish
+# Reuse the full release pipeline, selecting only companion environments.
+release-build-companion: RELEASE_ITEMS := $(foreach item,$(RELEASE_ITEMS),$(if $(findstring _companion_,$(firstword $(subst |, ,$(item)))),$(item)))
+release-build-companion: release-build
+
 release-build:
 	"$(PYTHON)" tools/firmware_release.py build --tag "$(RELEASE_TAG)" --repo "$(RELEASE_REPO)" --directory "$(RELEASE_DIR)" --pio "$(PIO)" $(foreach item,$(RELEASE_ITEMS),--item '$(item)')
 

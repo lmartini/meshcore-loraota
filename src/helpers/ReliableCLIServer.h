@@ -92,6 +92,7 @@ class Server {
     entry->nonce = nonce;
     entry->requestTime = requestTime;
     entry->hashSize = packet->getPathHashSize();
+    entry->replyFlood = host.routeCache && host.routeCache->enabled && packet->isRouteFlood();
     memcpy(entry->command, command, commandLen + 1);
     client->last_timestamp = requestTime;
     client->last_activity = host.getRTCClock()->getCurrentTime();
@@ -148,8 +149,10 @@ class Server {
     mesh::Utils::sha256((uint8_t*)&entry->acks[entry->attempts], 4, data, length, entry->key,
                         KEY_SIZE);
     entry->ackValid[entry->attempts] = true;
-    bool flood = entry->attempts != 0 || client->out_path_len == 0xFF;
+    bool flood = entry->replyFlood || entry->attempts != 0 || client->out_path_len == 0xFF;
     entry->wait = flood ? RCLI_FLOOD_ACK_MS : timeout(client->out_path_len);
+    if (!flood && host.routeCache)
+      host.routeCache->track(*client, mesh::RouteCache::SERVER_ACK, entry->acks[0], now, entry->wait);
     ++entry->attempts;
 #ifdef DEBUG
     Serial.print("RCLI reply request=");

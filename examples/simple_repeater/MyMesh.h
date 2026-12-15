@@ -40,6 +40,8 @@
 #include <helpers/TxtDataHelpers.h>
 #include <helpers/RegionMap.h>
 #include <helpers/RoutingPolicy.h>
+#include <helpers/FloodLimiter.h>
+#include <helpers/TransitRoutes.h>
 #include "RateLimiter.h"
 
 #ifdef WITH_BRIDGE
@@ -76,13 +78,19 @@ struct NeighbourInfo {
 #endif
 
 #ifndef FIRMWARE_VERSION
-  #define FIRMWARE_VERSION   "v1.19.0-LoraOTA-v2.7.3"
+  #define FIRMWARE_VERSION   "v1.19.0-LoraOTA-v2.8"
 #endif
 
 
 #define PACKET_LOG_FILE  "/packet_log"
 
 class MyMesh : public mesh::Mesh, public CommonCLICallbacks {
+  mesh::RouteCache routes;
+  mesh::FloodLimiter floodLimiter;
+  mesh::TransitRoutes transit;
+  const uint8_t* routePeer(int index) override {
+    return acl.getClientByIdx(matching_peer_indexes[index])->id.pub_key;
+  }
   CLIReboot _cli_reboot;
 #ifdef RCLI
   friend class rcli::Server<MyMesh>;
@@ -142,6 +150,7 @@ class MyMesh : public mesh::Mesh, public CommonCLICallbacks {
   mesh::Packet* createSelfAdvert();
 
   File openAppend(const char* fname);
+  bool forwardPolicyAllows(const mesh::Packet* packet);
   bool isLooped(const mesh::Packet* packet, const uint8_t max_counters[]);
   bool telemHasChanged(ClientInfo* c);
 

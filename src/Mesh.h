@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Dispatcher.h>
+#include <helpers/RouteCache.h>
 
 namespace mesh {
 
@@ -35,6 +36,9 @@ class Mesh : public Dispatcher {
   DispatcherAction forwardMultipartDirect(Packet* pkt, uint32_t delay_millis);
 
 protected:
+  RouteCache* routeCache = nullptr;  // only attached by participating endpoints
+  virtual const uint8_t* routePeer(int index) { return nullptr; }
+  bool collectRoute(Packet* pkt, const uint8_t* peer, bool allowDelay);
   DispatcherAction onRecvPacket(Packet* pkt) override;
 
   virtual uint32_t getCADFailRetryDelay() const override;

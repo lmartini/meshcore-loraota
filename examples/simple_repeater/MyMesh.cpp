@@ -567,7 +567,7 @@ void MyMesh::sendFloodReply(mesh::Packet* packet, unsigned long delay_millis, ui
   }
 }
 
-bool MyMesh::allowPacketForward(const mesh::Packet *packet) {
+bool MyMesh::forwardPolicyAllows(const mesh::Packet *packet) {
   if (_prefs.disable_fwd) return false;
   if (packet->isRouteFlood()
       && mesh::isFloodHopLimitExceeded(packet, _prefs.flood_max, _prefs.flood_max_unscoped, _prefs.flood_max_advert)) {
@@ -590,6 +590,14 @@ bool MyMesh::allowPacketForward(const mesh::Packet *packet) {
       MESH_DEBUG_PRINTLN("allowPacketForward: FLOOD packet loop detected!");
       return false;
     }
+  }
+  return true;
+}
+
+bool MyMesh::allowPacketForward(const mesh::Packet *packet) {
+  if (!forwardPolicyAllows(packet)) return false;
+  if (_prefs.flood_rate && packet->isRouteFlood()) {
+    return floodLimiter.allow(*packet, millis(), _prefs.flood_rate);
   }
   return true;
 }
@@ -707,7 +715,14 @@ mesh::DispatcherAction MyMesh::onRecvPacket(mesh::Packet* pkt) {
   } else {
     recv_pkt_region = NULL;
   }
-  return Mesh::onRecvPacket(pkt);
+  const auto action = Mesh::onRecvPacket(pkt);
+  // Let normal authentication, local delivery and duplicate accounting
+  // finish first. A discarded copy can improve an unsent flood only.
+  if (routes.enabled && action == ACTION_RELEASE && pkt->isRouteFlood()) {
+    transit.consider(*_mgr, *pkt, self_id.pub_key,
+        [this,pkt]() { return forwardPolicyAllows(pkt); });
+  }
+  return action;
 }
 
 void MyMesh::onAnonDataRecv(mesh::Packet *packet, const uint8_t *secret, const mesh::Identity &sender,
@@ -921,7 +936,7 @@ void MyMesh::onPeerDataRecv(mesh::Packet *packet, uint8_t type, int sender_idx, 
         if (ota_reply) board_lora_ota::waitForReply(reply);
 #endif
         if (reply) {
-          if (client->out_path_len == OUT_PATH_UNKNOWN) {
+          if ((routes.enabled && packet->isRouteFlood()) || client->out_path_len == OUT_PATH_UNKNOWN) {
             sendFloodReply(reply, CLI_REPLY_DELAY_MILLIS, packet->getPathHashSize());
           } else {
             sendDirect(reply, client->out_path, client->out_path_len, CLI_REPLY_DELAY_MILLIS);
@@ -944,6 +959,7 @@ bool MyMesh::onPeerPathRecv(mesh::Packet *packet, int sender_idx, const uint8_t 
     auto client = acl.getClientByIdx(i);
 
     // store a copy of path, for sendDirect()
+    routes.learn(client->id.pub_key, path, path_len, millis());
     client->out_path_len = mesh::Packet::copyPath(client->out_path, path, path_len);
     client->last_activity = getRTCClock()->getCurrentTime();
   } else {
@@ -954,7 +970,7 @@ bool MyMesh::onPeerPathRecv(mesh::Packet *packet, int sender_idx, const uint8_t 
   if (extra_type == PAYLOAD_TYPE_ACK && extra_len >= 4) {
     uint32_t ack;
     memcpy(&ack, extra, 4);
-    _rcli.ack(ack);
+    if (_rcli.ack(ack)) routes.success(mesh::RouteCache::SERVER_ACK, ack);
   }
 #endif
   // NOTE: no reciprocal path send!!
@@ -1126,6 +1142,8 @@ void MyMesh::begin(FILESYSTEM *fs) {
   _fs = fs;
   // load persisted prefs
   _cli.loadPrefs(_fs);
+  routeCache = &routes;
+  routes.set(_prefs.route_select == 1);
   acl.load(_fs, self_id);
   // TODO: key_store.begin();
   region_map.load(_fs);
@@ -1431,6 +1449,21 @@ void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply
   if (_cli_reboot.handle(command, reply, !from || from->isAdmin(),
                          millis(), getRTCClock()->getCurrentTime())) return;
 
+  const char* args = mesh::RouteCache::arguments(command);
+  if (transit.command(args, reply, !from || from->isAdmin(), routes.enabled)) return;
+  if (floodLimiter.command(args, reply,
+      !from || from->isAdmin(), _prefs.flood_rate,
+      [this]() { return _cli.savePrefs(_fs); })) return;
+  if (routes.command(command, reply, !from || from->isAdmin(), millis(), acl.getNumClients(),
+      [this](int i) { return acl.getClientByIdx(i); },
+      [this](bool on) {
+        uint8_t old = _prefs.route_select;
+        _prefs.route_select = on;
+        if (_cli.savePrefs(_fs)) return true;
+        _prefs.route_select = old;
+        return false;
+      }, _prefs.flood_rate)) return;
+
   if (strcmp(command, "rcli status") == 0) {
 #ifdef RCLI
     _rcli.status(from ? from->id.pub_key : nullptr, millis(), reply, 128);
@@ -1532,6 +1565,10 @@ void MyMesh::loop() {
 
   mesh::Mesh::loop();
 #ifdef RCLI
+  routes.tick(millis(), [this](const uint8_t* k) { return acl.getClient(k, PUB_KEY_SIZE); },
+      [this](ClientInfo&) { dirty_contacts_expiry = futureMillis(LAZY_CONTACTS_WRITE_DELAY); });
+#endif
+#ifdef RCLI
   _rcli.loop(*this, millis());
 #endif
 
@@ -1621,11 +1658,12 @@ bool MyMesh::hasPendingWork() const {
 #if defined(WITH_BRIDGE)
   if (bridge.isRunning()) return true;  // bridge needs WiFi radio, can't sleep
 #endif
-  return _mgr->getOutboundTotal() > 0;
+  return routes.pending() || _mgr->getOutboundTotal() > 0;
 }
 
 #ifdef RCLI
 void MyMesh::onAckRecv(mesh::Packet* packet, uint32_t ack_crc) {
+  routes.success(mesh::RouteCache::SERVER_ACK, ack_crc);
   if (_rcli.ack(ack_crc)) packet->markDoNotRetransmit();
 }
 #endif
