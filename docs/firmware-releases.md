@@ -1,7 +1,7 @@
 # Build and publish firmware releases
 
-The root Makefile preserves the existing 14 build environments, output names,
-`COMPANION_VERSION`, `REPEATER_VERSION`, and `../../firmware` install directory.
+The root Makefile builds 16 environments and uses `COMPANION_VERSION` and
+`REPEATER_VERSION` to name the images installed in `../../firmware`.
 Ordinary `make` and `make install` never contact GitHub.
 
 ## Targets
@@ -10,14 +10,22 @@ Ordinary `make` and `make install` never contact GitHub.
 | --- | --- |
 | `make` | Incremental builds for the existing selection |
 | `make install` | Build and copy the existing named files to `../../firmware` |
+| `make install-Heltec_E290_repeater` | Build and copy only the standard E290 repeater application BIN |
+| `make install-Heltec_E290_2W_repeater` | Build and copy only the E290 2W repeater application BIN |
 | `make release-build RELEASE_TAG=TAG` | Clean-build each selected environment; stage a complete release |
+| `make release-build-companion RELEASE_TAG=TAG` | Stage only the six companion images |
 | `make release-publish RELEASE_TAG=TAG` | Upload, verify, then make that staged release public |
 
 `release-build` uses the same environment/filename definitions as `install`,
 including six application BINs extracted from the existing nRF52 DFU ZIPs.
-With the supplied Makefile this produces 20 firmware assets from 14 environments.
+With the supplied Makefile this produces 22 firmware assets from 16 environments.
 It does not scan an existing firmware directory or include unrelated old images.
 Builds are sequential, preserving the original dependency-sharing behavior.
+
+Standard E290 hardware uses `Heltec_E290_repeater_<REPEATER_VERSION>.bin`.
+Full releases also include `Heltec_E290_2W_repeater_<REPEATER_VERSION>.bin` for the
+[E290 with the Ebyte E22-900M33S](../variants/heltec_e290_2w/README.txt).
+This ESP32 application image is specific to the modified 2W radio hardware.
 
 ## One-time setup
 
@@ -151,7 +159,7 @@ Tests use real temporary Git repositories and simulated PlatformIO/GitHub action
 They cover success, ZIP extraction, dirty sources, stale/duplicate assets, failed
 builds, checksum corruption, incorrect remote tags, partial uploads and download
 verification failures. These are tooling tests, not firmware compilation or actual
-GitHub uploads. The supplied 14 environments still need to compile on your machine.
+GitHub uploads. The supplied 16 environments still need to compile on your machine.
 
 CLI references: https://cli.github.com/manual/gh_release_create,
 https://cli.github.com/manual/gh_release_upload,

@@ -64,6 +64,8 @@ $(eval $(call FIRMWARE_TARGET,heltec_v4_companion_radio_wifi,bin,heltec_v4_compa
 $(eval $(call FIRMWARE_TARGET,Xiao_S3_WIO_repeater,bin,Xiao_S3_WIO_repeater_$(REPEATER_VERSION)))
 $(eval $(call FIRMWARE_TARGET,Xiao_S3_WIO_sensor,bin,Xiao_S3_WIO_sensor_$(REPEATER_VERSION)))
 $(eval $(call FIRMWARE_TARGET,Heltec_E290_2W_companion_ble_wifi_ota,bin,Heltec_E290_2W_companion_ble_wifi_ota_$(COMPANION_VERSION)))
+$(eval $(call FIRMWARE_TARGET,Heltec_E290_repeater,bin,Heltec_E290_repeater_$(REPEATER_VERSION)))
+$(eval $(call FIRMWARE_TARGET,Heltec_E290_2W_repeater,bin,Heltec_E290_2W_repeater_$(REPEATER_VERSION)))
 $(eval $(call FIRMWARE_TARGET,WioTrackerL1Pro_companion_ble_ota,zip,WioTrackerL1Pro_companion_ble_ota_$(COMPANION_VERSION)))
 $(eval $(call FIRMWARE_TARGET,RAK_4631_repeater,zip,RAK_4631_repeater-$(REPEATER_VERSION),bin))
 $(eval $(call FIRMWARE_TARGET,RAK_3401_repeater,zip,RAK_3401_repeater-$(REPEATER_VERSION),bin))
@@ -75,7 +77,7 @@ $(eval $(call FIRMWARE_TARGET,ProMicro_E22_900M33S_repeater,zip,ProMicro_E22_900
 $(eval $(call FIRMWARE_TARGET,SenseCap_Solar_repeater_loraota,zip,SenseCap_Solar_repeater_loraota_$(REPEATER_VERSION),bin))
 help:
 	@printf '%s\n' \
-	  'make                  Build all 14 environments' \
+	  'make                  Build all 16 environments' \
 	  'make install          Build and install all release files' \
 	  'make <environment>    Build one environment' \
 	  'make install-<environment>  Build and install one environment' \
