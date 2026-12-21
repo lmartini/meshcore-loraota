@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -52,7 +52,7 @@
     
       <link rel="stylesheet" href="../_stylesheets/extra.css">
     
-    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -1292,8 +1292,8 @@
 
 
 <h1 id="build-and-publish-firmware-releases">Build and publish firmware releases</h1>
-<p>The root Makefile preserves the existing 14 build environments, output names,
-<code>COMPANION_VERSION</code>, <code>REPEATER_VERSION</code>, and <code>../../firmware</code> install directory.
+<p>The root Makefile builds 16 environments and uses <code>COMPANION_VERSION</code> and
+<code>REPEATER_VERSION</code> to name the images installed in <code>../../firmware</code>.
 Ordinary <code>make</code> and <code>make install</code> never contact GitHub.</p>
 <h2 id="targets">Targets</h2>
 <table>
@@ -1313,8 +1313,20 @@ Ordinary <code>make</code> and <code>make install</code> never contact GitHub.</
 <td>Build and copy the existing named files to <code>../../firmware</code></td>
 </tr>
 <tr>
+<td><code>make install-Heltec_E290_repeater</code></td>
+<td>Build and copy only the standard E290 repeater application BIN</td>
+</tr>
+<tr>
+<td><code>make install-Heltec_E290_2W_repeater</code></td>
+<td>Build and copy only the E290 2W repeater application BIN</td>
+</tr>
+<tr>
 <td><code>make release-build RELEASE_TAG=TAG</code></td>
 <td>Clean-build each selected environment; stage a complete release</td>
+</tr>
+<tr>
+<td><code>make release-build-companion RELEASE_TAG=TAG</code></td>
+<td>Stage only the six companion images</td>
 </tr>
 <tr>
 <td><code>make release-publish RELEASE_TAG=TAG</code></td>
@@ -1324,9 +1336,13 @@ Ordinary <code>make</code> and <code>make install</code> never contact GitHub.</
 </table>
 <p><code>release-build</code> uses the same environment/filename definitions as <code>install</code>,
 including six application BINs extracted from the existing nRF52 DFU ZIPs.
-With the supplied Makefile this produces 20 firmware assets from 14 environments.
+With the supplied Makefile this produces 22 firmware assets from 16 environments.
 It does not scan an existing firmware directory or include unrelated old images.
 Builds are sequential, preserving the original dependency-sharing behavior.</p>
+<p>Standard E290 hardware uses <code>Heltec_E290_repeater_&lt;REPEATER_VERSION&gt;.bin</code>.
+Full releases also include <code>Heltec_E290_2W_repeater_&lt;REPEATER_VERSION&gt;.bin</code> for the
+<a href="../variants/heltec_e290_2w/README.txt">E290 with the Ebyte E22-900M33S</a>.
+This ESP32 application image is specific to the modified 2W radio hardware.</p>
 <h2 id="one-time-setup">One-time setup</h2>
 <p>Copy/apply the updated Makefile, <code>tools/firmware_release.py</code>, this guide and the
 optional offline tests to your MeshCore-git checkout. Commit these changes BEFORE
@@ -1426,7 +1442,7 @@ A separate bootloader release workflow needs its own Makefile and artifact list.
 They cover success, ZIP extraction, dirty sources, stale/duplicate assets, failed
 builds, checksum corruption, incorrect remote tags, partial uploads and download
 verification failures. These are tooling tests, not firmware compilation or actual
-GitHub uploads. The supplied 14 environments still need to compile on your machine.</p>
+GitHub uploads. The supplied 16 environments still need to compile on your machine.</p>
 <p>CLI references: https://cli.github.com/manual/gh_release_create,
 https://cli.github.com/manual/gh_release_upload,
 https://cli.github.com/manual/gh_release_edit.</p>
