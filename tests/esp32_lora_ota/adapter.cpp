@@ -6,7 +6,12 @@ uint32_t fake_clock=0;
 SerialMock Serial;ESPMock ESP;WiFiMock WiFi;BoardMock board;SX1262 radio;
 std::map<std::string,std::vector<uint8_t>> fake_nv;
 bool nv_writes_ok=true;
+#ifdef E290_REPEATER
+namespace e290_battery { void poll() {} }
+esp_partition_t app0{0x10000,0x640000},app1{0x650000,0x640000},otadata{0xe000,0x2000};
+#else
 esp_partition_t app0{0x10000,0x330000},app1{0x340000,0x330000},otadata{0xe000,0x2000};
+#endif
 const esp_partition_t* running=&app0;
 const esp_partition_t* selected=&app0;
 std::vector<uint8_t> flash;size_t cursor=0;unsigned ota_begins=0;
@@ -20,6 +25,12 @@ void reset() {
 }
 void arm(char* reply){assert(handleCommand("start loraota 912.000 10",reply));assert(!strncmp(reply,"OK loraota",10));}
 int main() {
+  assert(OTA_TARGET_ID==TEST_BOARD);
+  assert(installed());
+  app1.address+=0x10000;assert(!installed());app1.address-=0x10000;
+  running=&app1;assert(installed());
+  char second[160];arm(second);assert(validRecord(record));
+  assert(configureRadio(true) && configureRadio(false));
   char reply[160];mesh::Packet packet,other;
   reset();arm(reply);waitForQueuedReply();fake_clock=119999;loop();assert(isPending()&&fake_nv.empty());
   fake_clock=120000;loop();assert(!isPending()&&!board.inhibit);

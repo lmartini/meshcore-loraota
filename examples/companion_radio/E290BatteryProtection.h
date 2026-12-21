@@ -4,6 +4,9 @@
 namespace e290_battery {
 void beforeBoardBegin();
 void poll();
+#ifdef E290_REPEATER
+bool confirming();
+#endif
 void radioFailed();
 bool command(const char* text, char* reply, size_t capacity);
 }

@@ -1,4 +1,7 @@
 #include "MyMesh.h"
+#ifdef E290_REPEATER
+#include "../companion_radio/E290BatteryProtection.h"
+#endif
 #include <helpers/XiaoGroveRelay.h>
 #if defined(RUNTIME_BATTERY_PROTECTION) && defined(NRF52_POWER_MANAGEMENT) && !defined(ETHERNET_ENABLED)
 #include <helpers/RuntimeBatteryGuard.h>
@@ -1436,14 +1439,18 @@ void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply
     command += 3;
   }
 
-#if defined(RUNTIME_BATTERY_PROTECTION) && defined(NRF52_POWER_MANAGEMENT) && !defined(ETHERNET_ENABLED)
+#if defined(E290_REPEATER) || (defined(RUNTIME_BATTERY_PROTECTION) && defined(NRF52_POWER_MANAGEMENT) && !defined(ETHERNET_ENABLED))
   if (!strncmp(command, "battery", 7) &&
       (!command[7] || command[7] == '.' || command[7] == ' ')) {
     if (from && !from->isAdmin()) {
       strcpy(reply, "ERR admin only");
       return;
     }
+#ifdef E290_REPEATER
+    if (e290_battery::command(command, reply, 128)) return;
+#else
     if (battery_guard.handleCommand(command, reply)) return;
+#endif
   }
 #endif
   if (_cli_reboot.handle(command, reply, !from || from->isAdmin(),

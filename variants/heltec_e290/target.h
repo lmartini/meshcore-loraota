@@ -6,7 +6,7 @@
 #include <HeltecE290Board.h>
 #include <helpers/radiolib/CustomSX1262Wrapper.h>
 #include <helpers/AutoDiscoverRTCClock.h>
-#ifdef E290_ROOM_ENVIRONMENT
+#if defined(E290_ROOM_ENVIRONMENT) || defined(E290_REPEATER)
 #include <helpers/sensors/EnvironmentSensorManager.h>
 #else
 #include <helpers/SensorManager.h>
@@ -20,7 +20,7 @@
 extern HeltecE290Board board;
 extern WRAPPER_CLASS radio_driver;
 extern AutoDiscoverRTCClock rtc_clock;
-#ifdef E290_ROOM_ENVIRONMENT
+#if defined(E290_ROOM_ENVIRONMENT) || defined(E290_REPEATER)
 extern EnvironmentSensorManager sensors;
 #else
 extern SensorManager sensors;

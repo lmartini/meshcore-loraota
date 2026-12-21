@@ -15,13 +15,7 @@
 #endif
 
 #ifndef FIRMWARE_VERSION
-#define MC_COMPANION_RELEASE "3.7"
-#define FIRMWARE_VERSION "v1.19.0-LoraOTA-v" MC_COMPANION_RELEASE
-// Device info has 20 bytes including the NUL. Keep the complete release number.
-#define MC_DEVICE_INFO_VERSION "v1.19.0-LoraOTA-" MC_COMPANION_RELEASE
-static_assert(sizeof(MC_DEVICE_INFO_VERSION) <= 20, "Device info version too long");
-#else
-#define MC_DEVICE_INFO_VERSION FIRMWARE_VERSION
+#define FIRMWARE_VERSION   "v1.19.0-LoraOTA-v3.6"
 #endif
 
 

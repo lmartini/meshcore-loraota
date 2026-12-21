@@ -13,6 +13,45 @@ MockRadio radio;MockDisplay display;MockSensors sensors;MockWire Wire;
 namespace mock_nvs {std::map<std::string,std::vector<uint8_t>> records;bool fail_write=false,corrupt_write=false;}
 namespace companion_ota {void prepareBatterySleep(){events.push_back("ota");}}
 template<class F> void expectSleep(F f,uint32_t sec){bool slept=false;try{f();}catch(Sleeping&){slept=true;}assert(slept && sleep_us==uint64_t(sec)*1000000);}
+#ifdef E290_REPEATER
+int main(){
+  using namespace e290_battery;
+  using namespace ina3221_battery;
+  char reply[128];
+  auto cli=[&](const char* cmd,const char* match){
+    assert(command(cmd,reply,sizeof(reply)) && strstr(reply,match));
+  };
+  board.mv=3900; beforeBoardBegin();
+  cli("battery.source ina3221 4","ERR");
+  cli("battery.source ina3221 2 0x42","saved");
+  cli("battery.limits 2600 1800 2400","saved");
+  cli("battery.recovery.delay 60","saved");
+  cli("battery.check.interval 60","saved");
+  cli("battery.source cpu","ERR"); // LTO limits unsuitable for CPU
+  // Reload NVS with a disconnected CPU ADC. Only the selected INA is valid.
+  board.mv=321;board.reads=0;beforeBoardBegin();
+  cli("battery config","configured=ina3221 ch=2 addr=0x42 enabled=1 warn=2600 off=1800 recover=2400 check=60s delay=60s");
+  cli("battery status","battery=2400mV source=ina3221");
+  assert(board.reads==0);
+  voltage=0;fake_ms+=60000;poll();assert(confirming());
+  present=false;board.mv=2800;fake_ms+=250;poll();
+  cli("battery status","source=cpu-fallback");
+  present=true;fake_ms+=250;poll();fake_ms+=250;poll(); // new source, start over
+  fake_ms+=250;expectSleep(poll,30);
+  reset_reason=ESP_RST_DEEPSLEEP;wake_cause=ESP_SLEEP_WAKEUP_TIMER;
+  board.mv=321;voltage=2392;expectSleep(beforeBoardBegin,30);
+  voltage=2400;expectSleep(beforeBoardBegin,30);
+  expectSleep(beforeBoardBegin,30);assert(recovery.held_seconds==30);
+  present=false;expectSleep(beforeBoardBegin,30);assert(recovery.held_seconds==0);
+  present=true;expectSleep(beforeBoardBegin,30);expectSleep(beforeBoardBegin,30);
+  beforeBoardBegin();assert(!recovery.active());
+  present=false;board.mv=3600;beforeBoardBegin();
+  cli("battery status","source=cpu-fallback");
+  present=true;cli("battery status","source=ina3221");
+  cli("battery reset","saved");beforeBoardBegin();cli("battery config","configured=cpu");
+  puts("PASS: E290 repeater NVS, INA-only LTO boot, missing sensor fallback, re-probe, cutoff and recovery");
+}
+#else
 int main(){
  using namespace e290_battery;
  board.mv=4000;beforeBoardBegin();assert(!recovery.active());
@@ -52,3 +91,4 @@ int main(){
  events.clear();expectSleep(radioFailed,1800);assert(events.empty());
  puts("PASS: E290 hardware adapter with mocked SDK: boot boundary, retained GPIOs, recovery, OTA/USB/network shutdown order, reset latch, disabled-runtime boot gate, radio-failure backoff");
 }
+#endif

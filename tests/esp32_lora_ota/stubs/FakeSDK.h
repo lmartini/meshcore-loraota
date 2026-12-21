@@ -24,7 +24,11 @@ struct SerialMock {
 };
 extern SerialMock Serial;
 struct ESPMock {
+#ifdef E290_REPEATER
+  uint32_t getFlashChipSize(){return 0x1000000;}
+#else
   uint32_t getFlashChipSize(){return 0x800000;}
+#endif
   void restart(){throw Restart();}
 };
 extern ESPMock ESP;
@@ -56,8 +60,13 @@ public:
 }
 #define RADIO_CLASS SX1262
 #define P_LORA_DIO_1 39
+#ifdef HELTEC_E290_2W
+#define SX126X_RXEN 17
+#define SX126X_TXEN -1
+#elif defined(SEEED_XIAO_S3)
 #define SX126X_RXEN 38
 #define SX126X_TXEN -1
+#endif
 #define SX126X_DIO3_TCXO_VOLTAGE 1.8
 #define SX126X_DIO2_AS_RF_SWITCH true
 #define SX126X_CURRENT_LIMIT 140
@@ -71,8 +80,8 @@ class SX1262 {
 public:
   void clearDio1Action(){}
   void setRfSwitchPins(int,int){}
-  int beginFSK(float,float,float,float,int,int,float,bool){return 0;}
-  int begin(float,float,int,int,int,int,int,float,bool){return 0;}
+  int beginFSK(float,float,float,float,int power,int,float,bool){return power==TEST_DRIVE ? 0 : -1;}
+  int begin(float,float,int,int,int,int power,int,float,bool){return power==TEST_DRIVE ? 0 : -1;}
   int setDataShaping(uint8_t){return 0;}
   int setSyncWord(uint8_t*,int){return 0;}
   int variablePacketLengthMode(int){return 0;}

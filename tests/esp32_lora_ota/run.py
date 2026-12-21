@@ -11,18 +11,22 @@ with tempfile.TemporaryDirectory() as tmp:
         out=str(pathlib.Path(tmp)/p.with_suffix('.o').name)
         subprocess.run(['g++','-std=c++11','-Wall','-Wextra','-Werror','-c',str(p),'-o',out],check=True)
         assert not subprocess.check_output(['nm','--defined-only',out],text=True).strip()
-    out=str(pathlib.Path(tmp)/'native')
-    subprocess.run(['g++',*flags,'-DMESHCORE_ESP32_LORA_OTA=1','-DMESHCORE_LORA_OTA_COMPANION=1',
-        '-I'+str(root/'src'),'-I'+str(s),'-I'+str(c),str(s/'Protocol.cpp'),str(s/'Sha256.cpp'),
-        str(c/'Sessions.cpp'),str(r/'Receiver.cpp'),str(pathlib.Path(__file__).with_name('native.cpp')),'-o',out],check=True)
-    subprocess.run([out],check=True)
+    for board,drive,defines in [(3233,22,['-DSEEED_XIAO_S3=1']),
+                                (2900,22,['-DE290_REPEATER=1','-DVision_Master_E290']),
+                                (2902,8,['-DE290_REPEATER=1','-DVision_Master_E290','-DHELTEC_E290_2W'])]:
+        target=[*flags,*defines,f'-DTEST_BOARD={board}',f'-DTEST_DRIVE={drive}','-no-pie']
+        out=str(pathlib.Path(tmp)/'native')
+        subprocess.run(['g++',*target,'-DMESHCORE_ESP32_LORA_OTA=1','-DMESHCORE_LORA_OTA_COMPANION=1',
+            '-I'+str(root/'src'),'-I'+str(s),'-I'+str(c),str(s/'Protocol.cpp'),str(s/'Sha256.cpp'),
+            str(c/'Sessions.cpp'),str(r/'Receiver.cpp'),str(pathlib.Path(__file__).with_name('native.cpp')),'-o',out],check=True)
+        subprocess.run([out],check=True)
 
-    adapter=str(pathlib.Path(tmp)/'adapter')
-    subprocess.run(['g++',*flags,'-DMESHCORE_ESP32_LORA_OTA=1','-DESP32=1','-DSEEED_XIAO_S3=1',
-        '-I'+str(root/'tests/esp32_lora_ota/stubs'),'-I'+str(root/'src'),
-        str(s/'Protocol.cpp'),str(s/'Sha256.cpp'),str(r/'Receiver.cpp'),
-        str(root/'tests/esp32_lora_ota/adapter.cpp'),'-o',adapter],check=True)
-    subprocess.run([adapter],check=True)
+        adapter=str(pathlib.Path(tmp)/'adapter')
+        subprocess.run(['g++',*target,'-DMESHCORE_ESP32_LORA_OTA=1','-DESP32=1',
+            '-I'+str(root/'tests/esp32_lora_ota/stubs'),'-I'+str(root/'src'),
+            str(s/'Protocol.cpp'),str(s/'Sha256.cpp'),str(r/'Receiver.cpp'),
+            str(root/'tests/esp32_lora_ota/adapter.cpp'),'-o',adapter],check=True)
+        subprocess.run([adapter],check=True)
 
 # Check that the host preparation tool agrees with firmware image validation.
 import importlib.util,struct,hashlib
@@ -31,8 +35,9 @@ prepare=importlib.util.module_from_spec(spec);spec.loader.exec_module(prepare)
 image=bytearray(1048576)
 image[0]=0xe9;image[1]=3;image[12]=9
 struct.pack_into('<I',image,32,0xabcd5432)
-struct.pack_into('<16sIIII',image,1016,b'MeshCoreLoRaOTA1',1,3233,0x10000,0)
-assert prepare.validate(image)==(3233,hashlib.sha256(image).hexdigest())
+for board in (3233,2900,2902):
+    struct.pack_into('<16sIIII',image,1016,b'MeshCoreLoRaOTA1',1,board,0x10000,0)
+    assert prepare.validate(image)==(board,hashlib.sha256(image).hexdigest())
 image[12]=0
 try: prepare.validate(image)
 except ValueError: pass

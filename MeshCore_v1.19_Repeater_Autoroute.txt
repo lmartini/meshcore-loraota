@@ -9,8 +9,7 @@ private messages without a firmware change. Start with a repeater that
 hears copies of the same flood over different paths.
 
 Use the local CLI or sign in remotely as an administrator. The commands
-below use ar, the short form of autoroute. Both spellings work. The former
-route alias and cost command are no longer supported.
+below use ar, the short form of autoroute. Both spellings work.
 
   ar status        Show mode, cache summary and flood limit
   ar on            Enable local and transit route selection

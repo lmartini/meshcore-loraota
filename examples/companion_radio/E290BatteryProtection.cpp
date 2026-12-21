@@ -87,18 +87,36 @@ void beforeBoardBegin() {
   const bool timer_wake = esp_reset_reason() == ESP_RST_DEEPSLEEP &&
                          esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER;
   if (esp_reset_reason() == ESP_RST_POWERON || !recovery.active()) recovery.clear();
+#ifdef E290_REPEATER
+  // On deep sleep wake neither Wire nor the switched rail is initialized.
+  if (guard.externalSource()) {
+    drive(PIN_VEXT_EN, PIN_VEXT_EN_ACTIVE, false);
+    delay(50);
+    Wire.begin(PIN_BOARD_SDA, PIN_BOARD_SCL);
+  }
+  const auto reading = guard.sample();
+  if (guard.externalSource()) Wire.end(); // normal board.begin() owns Wire
+  const uint16_t mv = reading.mv;
+  const auto& limits = reading.limits;
+  const uint16_t max_mv = reading.external ? 26000 : 5000;
+  const bool blocked = reading.external ? (guard.settings().enabled && mv < limits.shutdown_mv)
+                                        : (mv <= 3300 || mv > max_mv);
+#else
   const uint16_t mv = board.getBattMilliVolts();
+  const auto& limits = guard.settings();
+  const uint16_t max_mv = 5000;
   // Match the uploaded tree's >3300 mV boot gate, even with runtime protection off.
-  if (mv <= 3300 || mv > 5000) {
+  const bool blocked = mv <= 3300 || mv > max_mv;
+#endif
+  if (blocked) {
     recovery.start();
     Serial.printf("Battery: boot blocked at %u mV; retry in 30s\n", mv);
     sleepFor(30, false);
   }
   if (recovery.active() && guard.settings().enabled) {
-    if (!recovery.sample(mv, guard.settings().recovery_mv,
-                         guard.settings().delay_seconds, timer_wake)) {
+    if (!recovery.sample(mv, limits.recovery_mv, limits.delay_seconds, timer_wake, max_mv)) {
       Serial.printf("Battery: recovering %u mV, held %lus/%lus; retry in 30s\n", mv,
-        (unsigned long)recovery.held_seconds, (unsigned long)guard.settings().delay_seconds);
+        (unsigned long)recovery.held_seconds, (unsigned long)limits.delay_seconds);
       sleepFor(30, false);
     }
   }
@@ -107,6 +125,9 @@ void beforeBoardBegin() {
   // board.begin() and radio_init() may now configure the previously quiet pins.
 }
 
+#ifdef E290_REPEATER
+bool confirming() { return guard.confirming(); }
+#endif
 void poll() {
   if (!guard.poll()) return;
   recovery.start();

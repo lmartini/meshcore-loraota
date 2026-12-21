@@ -11,8 +11,10 @@ import zipfile
 
 START, END, MAILBOX = 0x26000, 0xD4000, 0x2003FF80
 
+ESP32_BOARDS = {3233: 'XIAO S3', 2900: 'E290', 2902: 'E290 2W'}
+
 def app_start(board):
-    return 0x10000 if board == 3233 else 0x27000 if board == 52840 else START
+    return 0x10000 if board in ESP32_BOARDS else 0x27000 if board == 52840 else START
 
 def validate(image):
     if not 224 <= len(image) <= 0x330000:
@@ -27,14 +29,14 @@ def validate(image):
             magic, abi, board, start, reserved = struct.unpack_from('<16sIIII',image,offset)
             if abi != 1:
                 continue # ordinary marker text inside the ESP32 receiver
-            if (start,reserved)!=(app_start(board),0) or board not in (3401,4631,52840,3233,9033):
+            if (start,reserved)!=(app_start(board),0) or board not in (3401,4631,52840,9033,*ESP32_BOARDS):
                 raise ValueError('Unsupported application marker')
             markers.append(board)
     if len(markers)!=1:
         raise ValueError('Missing or duplicate paired LoRa OTA application marker')
     start=app_start(markers[0])
-    limit = 0x330000 if markers[0] == 3233 else END-start
-    if len(image)>limit or esp != (markers[0] == 3233) or (not esp and not start+8 <= (pc & ~1) < start+len(image)):
+    limit = 0x330000 if markers[0] in ESP32_BOARDS else END-start
+    if len(image)>limit or esp != (markers[0] in ESP32_BOARDS) or (not esp and not start+8 <= (pc & ~1) < start+len(image)):
         raise ValueError('Image does not match the board flash layout')
     return markers[0], hashlib.sha256(image).hexdigest()
 
@@ -88,7 +90,7 @@ def main():
             if name!=Path(name).name or not name.lower().endswith('.bin') or len(name.encode())>=96 or '/' in name or '\\' in name:
                 raise ValueError('--name must be a plain .bin filename under 96 bytes')
             write_file(args.drive/name,image,args.replace)
-            label='XIAO S3' if board==3233 else 'XIAO' if board==52840 else f'RAK{board}'
+            label=ESP32_BOARDS[board] if board in ESP32_BOARDS else 'XIAO' if board==52840 else f'RAK{board}'
             print(f'{name}: {label}, {len(image)} bytes, SHA256 {digest}')
         if args.session:
             reply=getpass.getpass('Paste target CLI reply (hidden): ')

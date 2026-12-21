@@ -22,5 +22,10 @@ extern MockDisplay display;
 struct MockGPS {void stop(){events.push_back("gps");}};
 struct MockSensors {MockGPS* getLocationProvider(){return nullptr;}};
 extern MockSensors sensors;
-struct MockWire {void end(){events.push_back("wire");}};
+#define PIN_BOARD_SDA 39
+#define PIN_BOARD_SCL 38
+inline void delay(unsigned ms) { fake_ms+=ms; }
+struct MockWire {
+ void begin(int sda,int scl){assert(sda==39 && scl==38 && levels[18]==HIGH);}
+ void end(){events.push_back("wire");}};
 extern MockWire Wire;

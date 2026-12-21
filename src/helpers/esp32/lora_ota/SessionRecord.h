@@ -3,6 +3,13 @@
 #include <stdint.h>
 #include <stddef.h>
 namespace esp32_lora_ota {
+// Physical offsets differ; the wire marker always describes app0.
+#ifdef E290_REPEATER
+constexpr uint32_t FLASH_BYTES=0x1000000, SLOT_BYTES=0x640000;
+#else
+constexpr uint32_t FLASH_BYTES=0x800000, SLOT_BYTES=0x330000;
+#endif
+constexpr uint32_t SECOND_SLOT=0x10000+SLOT_BYTES;
 struct SessionRecord {
   uint32_t magic, origin, frequency, seconds, recovery;
   uint8_t key[16];
@@ -19,7 +26,7 @@ inline uint32_t recordCRC(const SessionRecord& r) {
 }
 inline bool validRecord(const SessionRecord& r) {
   uint8_t any=0;for(uint8_t b:r.key)any|=b;
-  return r.magic==0x31523353u && (r.origin==0x10000 || r.origin==0x340000) &&
+  return r.magic==0x31523353u && (r.origin==0x10000 || r.origin==SECOND_SLOT) &&
     r.frequency>=863000000 && r.frequency<=928000000 &&
     r.seconds>=10 && r.seconds<=3600 && r.recovery<=1 && any && r.crc==recordCRC(r);
 }

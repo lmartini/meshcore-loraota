@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #if defined(MESHCORE_ESP32_LORA_OTA)
-#if !defined(ESP32) || !defined(SEEED_XIAO_S3)
-#error MESHCORE_ESP32_LORA_OTA currently supports only XIAO ESP32-S3 Wio
+#if !defined(ESP32) || (!defined(SEEED_XIAO_S3) && !defined(E290_REPEATER))
+#error MESHCORE_ESP32_LORA_OTA requires XIAO S3 Wio or Heltec E290 repeater
 #endif
 #include "LoraOTA.h"
 #include "lora_ota/Receiver.h"
@@ -18,6 +18,19 @@
 #include <esp_timer.h>
 #include <bootloader_random.h>
 
+#ifdef E290_REPEATER
+#include "../../../examples/companion_radio/E290BatteryProtection.h"
+#ifdef HELTEC_E290_2W
+static constexpr uint32_t OTA_TARGET_ID=lora_sender::E290_2W_BOARD;
+static constexpr int8_t OTA_DRIVE=8; // SX1262 input to E22 PA
+#else
+static constexpr uint32_t OTA_TARGET_ID=lora_sender::E290_BOARD;
+static constexpr int8_t OTA_DRIVE=22;
+#endif
+#else
+static constexpr uint32_t OTA_TARGET_ID=lora_sender::XIAO_S3_BOARD;
+static constexpr int8_t OTA_DRIVE=22;
+#endif
 extern RADIO_CLASS radio;
 static esp_timer_handle_t trial_timer=nullptr;
 static void trialExpired(void*) { esp_restart(); }
@@ -36,9 +49,13 @@ extern "C" bool verifyRollbackLater() {
 // Retained explicitly by --undefined. Read-only data, aligned like nRF markers.
 extern "C" {
 struct S3Marker { char magic[16]; uint32_t abi,board,start,reserved; };
+#ifdef E290_REPEATER
+extern const S3Marker e290_lora_ota_marker
+#else
 extern const S3Marker xiao_s3_lora_ota_marker
+#endif
   __attribute__((used,aligned(4))) = {
-    LOTA_APP_MARKER,1,lora_sender::XIAO_S3_BOARD,lora_sender::ESP32_APP_START,0
+    LOTA_APP_MARKER,1,OTA_TARGET_ID,lora_sender::ESP32_APP_START,0
   };
 }
 
@@ -76,9 +93,9 @@ bool installed() {
   const auto* a=esp_partition_find_first(ESP_PARTITION_TYPE_APP,ESP_PARTITION_SUBTYPE_APP_OTA_0,nullptr);
   const auto* b=esp_partition_find_first(ESP_PARTITION_TYPE_APP,ESP_PARTITION_SUBTYPE_APP_OTA_1,nullptr);
   const auto* data=esp_partition_find_first(ESP_PARTITION_TYPE_DATA,ESP_PARTITION_SUBTYPE_DATA_OTA,nullptr);
-  return ESP.getFlashChipSize()>=0x800000 && running && a && b && data &&
-    a->address==0x10000 && b->address==0x340000 &&
-    a->size==lora_sender::MAX_IMAGE_SIZE && b->size==lora_sender::MAX_IMAGE_SIZE &&
+  return ESP.getFlashChipSize()>=FLASH_BYTES && running && a && b && data &&
+    a->address==0x10000 && b->address==SECOND_SLOT &&
+    a->size==SLOT_BYTES && b->size==SLOT_BYTES &&
     data->address==0xe000 && data->size==0x2000 &&
     (running->address==a->address || running->address==b->address);
 }
@@ -196,12 +213,14 @@ static bool storageFinish(void*,const lota_manifest_t* m) {
 static bool configureRadio(bool fsk,uint8_t sf=7,uint8_t bw=5,uint8_t cr=1,
                            uint32_t br=300000,uint32_t dev=75000,uint8_t fbw=0x09,uint8_t shape=0x09) {
   radio.clearDio1Action();
+#if defined(SX126X_RXEN) && defined(SX126X_TXEN)
   radio.setRfSwitchPins(SX126X_RXEN,SX126X_TXEN);
+#endif
   int16_t result;
   if(fsk) {
     if(!lota_fsk_valid(br,dev,fbw,shape))return false;
     result=radio.beginFSK(record.frequency/1000000.0f,br/1000.0f,dev/1000.0f,
-      lota_fsk_bw(fbw)/1000.0f,22,256,SX126X_DIO3_TCXO_VOLTAGE,false);
+      lota_fsk_bw(fbw)/1000.0f,OTA_DRIVE,256,SX126X_DIO3_TCXO_VOLTAGE,false);
     if(result!=RADIOLIB_ERR_NONE)return false;
     uint8_t sync[]={0x4d,0x43,0x4f,0x54};
     uint8_t shaping=shape==0?RADIOLIB_SHAPING_NONE:shape==8?RADIOLIB_SHAPING_0_3:
@@ -212,7 +231,7 @@ static bool configureRadio(bool fsk,uint8_t sf=7,uint8_t bw=5,uint8_t cr=1,
   } else {
     if(!lota_link_valid(sf,bw,cr))return false;
     result=radio.begin(record.frequency/1000000.0f,lota_bw(bw)/1000.0f,sf,cr+4,
-      0x12,22,12,SX126X_DIO3_TCXO_VOLTAGE,false);
+      0x12,OTA_DRIVE,12,SX126X_DIO3_TCXO_VOLTAGE,false);
     if(result!=RADIOLIB_ERR_NONE||radio.setCRC(2)!=0||radio.explicitHeader()!=0||
        radio.invertIQ(false)!=0||radio.forceLDRO(lota_symbol_us(sf,bw)>=16000)!=0)return false;
   }
@@ -268,16 +287,19 @@ static bool usbCommand() {
 static void runReceiver() {
   pending=false;active=true;board.setInhibitSleep(true);WiFi.mode(WIFI_OFF);
   lota_storage_t storage{storageBegin,storageWrite,storageMatches,storageFinish};
-  lota_receiver_init(&receiver,lora_sender::XIAO_S3_BOARD,record.key,storage,nullptr);
+  lota_receiver_init(&receiver,OTA_TARGET_ID,record.key,storage,nullptr);
   bool ready=configureRadio(false),custom=false,completed=false;
   uint32_t entered=millis(),last_activity=entered,last_beacon=entered,completed_at=0;
   uint32_t link_timeout=10000,retry_at=entered;
   uint8_t beacon[40],packet[LOTA_FRAME_MAX],response[LOTA_FRAME_MAX];
-  lota_discovery(record.key,lora_sender::XIAO_S3_BOARD,record.frequency,record.recovery,beacon);
+  lota_discovery(record.key,OTA_TARGET_ID,record.frequency,record.recovery,beacon);
   const uint32_t beacon_interval=2000+lota_get32(beacon+12)%1000;
   Serial.println("LoRa OTA S3 receiver active; USB: loraota status / cancel loraota");
   for(;;) {
     delay(1);const uint32_t now=millis();
+#ifdef E290_REPEATER
+    e290_battery::poll();
+#endif
     if(usbCommand())break;
     if(!receiver.started&&!record.recovery&&uint32_t(now-entered)>=record.seconds*1000) {
       if(clearRecord())break; // do not forget a session if NVS fails
@@ -295,7 +317,7 @@ static void runReceiver() {
     const bool advertise=!custom&&!receiver.done&&
       (!receiver.have_manifest||uint32_t(now-last_activity)>=10000);
     if(advertise&&uint32_t(now-last_beacon)>=beacon_interval) {
-      lota_discovery(record.key,lora_sender::XIAO_S3_BOARD,record.frequency,
+      lota_discovery(record.key,OTA_TARGET_ID,record.frequency,
         receiver.started||record.recovery,beacon);
       ready=send(beacon,sizeof(beacon),2000);last_beacon=millis();
       if(!ready){retry_at=millis();continue;}

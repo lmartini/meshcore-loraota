@@ -2,6 +2,9 @@
 #include <Mesh.h>
 
 #include "MyMesh.h"
+#ifdef E290_REPEATER
+#include "../companion_radio/E290BatteryProtection.h"
+#endif
 #include <helpers/RadioStartup.h>
 #if defined(RUNTIME_BATTERY_PROTECTION) && defined(NRF52_POWER_MANAGEMENT) && !defined(ETHERNET_ENABLED)
   #include <helpers/RuntimeBatteryGuard.h>
@@ -63,7 +66,15 @@ void setup() {
 #if defined(MESH_DEBUG) && defined(NRF52_PLATFORM)
   radio_startup::debugTrace("BOOT: beginBoard starting");
 #endif
+#ifdef E290_REPEATER
+  e290_battery::beforeBoardBegin();
+#endif
   radio_startup::beginBoard();
+#ifdef E290_REPEATER
+  // Keep the I2C rail on when the e-paper driver releases its own claim.
+  board.periph_power.claim();
+  delay(50);
+#endif
 #if defined(MESH_DEBUG) && defined(NRF52_PLATFORM)
   radio_startup::debugTrace("BOOT: beginBoard complete");
 #endif
@@ -108,6 +119,9 @@ void setup() {
 #else
   radio_startup::beginRadio(qualifyExternalBattery, battery_guard.externalSource());
 #endif
+#elif defined(E290_REPEATER)
+  // beforeBoardBegin already qualified the selected source, including LTO.
+  if (!radio_init()) e290_battery::radioFailed();
 #else
   radio_startup::beginRadio();
 #endif
@@ -283,6 +297,9 @@ void loop() {
     command[0] = 0;  // reset command buffer
   }
 
+#ifdef E290_REPEATER
+  e290_battery::poll();
+#endif
   board.loop();   // let the board feed its watchdog, run periodic housekeeping
 #if defined(RUNTIME_BATTERY_PROTECTION) && defined(NRF52_POWER_MANAGEMENT) && !defined(ETHERNET_ENABLED)
   battery_guard.poll();  // performs a low-voltage SYSTEMOFF only after 3 confirmed ADC reads
@@ -328,6 +345,10 @@ void loop() {
 
 #ifdef HAS_EXTERNAL_WATCHDOG
   external_watchdog.loop();
+#endif
+#ifdef E290_REPEATER
+  // Do not turn the two 250 ms confirmation intervals into 30 s sleeps.
+  if (e290_battery::confirming()) return;
 #endif
   if (the_mesh.getNodePrefs()->powersaving_enabled && !the_mesh.hasPendingWork()) {
 #if defined(NRF52_PLATFORM)

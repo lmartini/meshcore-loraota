@@ -17,7 +17,7 @@ struct Image:ImageReader {
     // Ordinary scanner string is NOT a firmware marker.
     memcpy(bytes.data()+128,"MeshCoreLoRaOTA1",17);
     memcpy(bytes.data()+1016,"MeshCoreLoRaOTA1",16);
-    lota_put32(bytes.data()+1032,1);lota_put32(bytes.data()+1036,XIAO_S3_BOARD);
+    lota_put32(bytes.data()+1032,1);lota_put32(bytes.data()+1036,TEST_BOARD);
     lota_put32(bytes.data()+1040,ESP32_APP_START);lota_put32(bytes.data()+1044,0);
   }
   uint32_t size()const override{return bytes.size();}
@@ -62,7 +62,7 @@ struct Link:Transport {
   bool drop=false,drop_begin=false,drop_first=false,drop_end=false;
   bool did_begin=false,did_first=false,did_end=false;unsigned fsk=0;
   Link(){reset();}
-  void reset(){lota_receiver_init(&receiver,XIAO_S3_BOARD,session.key,store.callbacks(),&store);reply.clear();receiver_level=sender_level=0;}
+  void reset(){lota_receiver_init(&receiver,TEST_BOARD,session.key,store.callbacks(),&store);reply.clear();receiver_level=sender_level=0;}
   bool adaptive()const override{return true;}
   uint32_t now()const override{return clock;}
   bool send(const uint8_t* p,size_t n)override {
@@ -103,7 +103,7 @@ void start(lota_receiver_t& r,const ImageInfo& info,uint32_t id=10) {
 }
 int main() {
   Image image;ImageInfo info{};const char* error;
-  assert(inspectImage(image,info,error)&&info.board==XIAO_S3_BOARD);
+  assert(inspectImage(image,info,error)&&info.board==TEST_BOARD);
   // Reject wrong MCU, merged bootloader, marker mismatches and duplicates.
   auto saved=image.bytes;
   image.bytes[12]=0;assert(!inspectImage(image,info,error));image.bytes=saved;
@@ -124,6 +124,12 @@ int main() {
   maximum.bytes.push_back(0);assert(!inspectImage(maximum,large,error));
   // Authentication, length fuzz, bounds, failed storage and stale control IDs.
   Link link;uint8_t out[252],frame[252],payload[224]{};
+  // Reject an otherwise valid image for the other PA before touching flash.
+  uint8_t wrong[44]{};
+  lota_put32(wrong,TEST_BOARD==E290_BOARD ? E290_2W_BOARD : E290_BOARD);
+  lota_put32(wrong+4,ESP32_APP_START);lota_put32(wrong+8,info.size);
+  assert(request(link.receiver,BEGIN,10,0,wrong,44,out)==29 && out[12]==BAD_IMAGE);
+  assert(!link.store.latched);
   start(link.receiver,info);
   size_t n=makeFrame(DATA,10,0,image.bytes.data(),CHUNK,session.key,frame);
   for(size_t len=0;len<n;++len)assert(lota_receive(&link.receiver,frame,len,out)==0);
@@ -158,8 +164,8 @@ int main() {
   assert(link.store.committed&&link.store.inactive.bytes==image.bytes);
   // Beacon is wire-compatible and contains only a derived ID, never the key.
   uint8_t beacon[40],id[8];uint32_t board;
-  lota_discovery(session.key,XIAO_S3_BOARD,session.frequency,true,beacon);
-  assert(companion_ota::readBeacon(beacon,40,session.frequency,board,id)&&board==XIAO_S3_BOARD);
+  lota_discovery(session.key,TEST_BOARD,session.frequency,true,beacon);
+  assert(companion_ota::readBeacon(beacon,40,session.frequency,board,id)&&board==TEST_BOARD);
   assert(companion_ota::verifyBeacon(beacon,40,session));
   beacon[12]^=1;assert(!companion_ota::verifyBeacon(beacon,40,session));
   using namespace esp32_lora_ota;

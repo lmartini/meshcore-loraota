@@ -100,7 +100,7 @@ bool inspectImage(ImageReader& image,ImageInfo& info,const char*& error) {
   }
   if(markers!=1) { error="Missing/duplicate OTA marker"; return false; }
   const uint32_t start=appStart(board);
-  if(size>maxImageSize(board)||esp!=(board==XIAO_S3_BOARD)||
+  if(size>maxImageSize(board)||esp!=isESP32Board(board)||
      (!esp&&((pc&~1u)<start+8||(pc&~1u)>=start+size))) {
     error="Wrong board image layout"; return false;
   }
