@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-for board in RAK_4631 RAK_3401; do
+for board in RAK_4631 RAK_3401 EBYTE_E22_900M33S; do
   binary=$(mktemp)
   trap 'rm -f "$binary"' EXIT HUP INT TERM
   c++ -std=c++11 -Wall -Wextra -Werror -DNRF52_PLATFORM -DHAS_EXTERNAL_WATCHDOG -D"$board" \

@@ -12,7 +12,7 @@
 #include <string.h>
 #include <stdio.h>
 
-// Early reset snapshot; ProMicro does not call pwrmgtInit().
+// Early reset snapshot, before pwrmgtInit() clears RESETREAS.
 extern uint32_t g_nrf52_reset_reason;
 
 class RuntimeBatteryGuard {
@@ -473,6 +473,9 @@ private:
     TickType_t stable_since = 0;
     unsigned report_ticks = 0;
     uint32_t saved_sequence = sequence_;
+#if defined(EBYTE_E22_900M33S)
+    unsigned low_samples = 0;
+#endif
     for (;;) {
       if (feedWatchdog) feedWatchdog();
       serviceExternalRecoveryCLI();
@@ -483,6 +486,9 @@ private:
         Serial.println("Battery: recovery timer restarted: settings changed");
         recovery_elapsed_ = 0;
         stable = false; // settings changed: qualify against the new values
+#if defined(EBYTE_E22_900M33S)
+        low_samples = 0;
+#endif
       }
       const uint16_t mv = voltage();
       recovery_mv_ = mv;
@@ -490,6 +496,22 @@ private:
       // Keep any existing recovery marker, but do not hold the device hostage
       // to a disconnected sensor. Requalify if the monitor returns.
       if (mv == INVALID_MV) { recovery_phase_ = "ina-missing"; warnE22MissingBattery(); return; }
+      // A normal software reset leaves the boosted supply powered. Do not
+      // create a new discharge lock just because the cell is in the gap
+      // between shutdown and recovery. Never bypass a saved lock, unknown
+      // reset reason, or the cold-start voltage check.
+      if (!locked && fs_ && g_nrf52_reset_reason == POWER_RESETREAS_SREQ_Msk) {
+        if (mv >= config_.shutdown_mv) {
+          recovery_phase_ = "soft-reboot";
+          Serial.printf("Battery: software reset at %u mV; no recovery lock\n", mv);
+          return;
+        }
+        // Match the runtime cutoff: three low samples, 250 ms apart.
+        if (++low_samples < 3) {
+          vTaskDelay(pdMS_TO_TICKS(250));
+          continue;
+        }
+      }
 #endif
       if (cpu_fallback_) {
         // Missing INA alone must not lock out RAK/XIAO and other boards.

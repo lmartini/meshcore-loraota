@@ -6,6 +6,8 @@
 #include <vector>
 #include <memory>
 #include "Arduino.h"
+#define POWER_RESETREAS_SREQ_Msk (1UL << 2)
+uint32_t g_nrf52_reset_reason=0;
 uint32_t fake_ms=0;
 TickType_t fake_ticks=0;
 void (*wake_hook)()=nullptr;
@@ -46,6 +48,36 @@ void command(RuntimeBatteryGuard& g,const char* cmd){char reply[160];assert(g.ha
 int main(){
  NRF52Board board;FILESYSTEM fs;RuntimeBatteryGuard g(board);char reply[160];g.begin(&fs);
 #ifdef EBYTE_E22_900M33S
+ // With a boosted supply, software reset is not evidence of a low cell.
+ {
+  FILESYSTEM saved;
+  RuntimeBatteryGuard setup(board);setup.begin(&saved);
+  command(setup,"battery.protect on");
+  command(setup,"battery.recover 3400");
+  command(setup,"battery.recovery.delay 2");
+  g_nrf52_reset_reason=POWER_RESETREAS_SREQ_Msk;
+  RuntimeBatteryGuard rebooted(board);assert(rebooted.begin(&saved));
+  ina3221_battery::available=true;
+  for(uint16_t mv:{3000,3200,3392,3728}){
+   ina3221_battery::millivolts=mv;wake_hook=forbidWait;
+   rebooted.beforeRadio(feed);assert(!saved.exists("/batlock.bin"));
+  }
+  // A short brownout on the first conversion must not create a lock.
+  ina3221_battery::millivolts=0;wakes=0;wake_hook=inaRise;
+  rebooted.beforeRadio(feed);assert(wakes==1 && !saved.exists("/batlock.bin"));
+  // A persistent low cell must latch before waiting for recovery.
+  ina3221_battery::millivolts=2960;wakes=0;
+  wake_hook=[](){assert(++wakes<8);if(wakes==3)ina3221_battery::millivolts=3728;};
+  rebooted.beforeRadio(feed);assert(wakes==5 && !saved.exists("/batlock.bin"));
+  // A real saved lock still requires the full hold, even after software reset.
+  saved.files["/batlock.bin"]={1};wakes=0;wake_hook=inaRise;
+  RuntimeBatteryGuard locked(board);assert(locked.begin(&saved));
+  locked.beforeRadio(feed);assert(wakes==2 && !saved.exists("/batlock.bin"));
+  // With a cold boot the original recovery threshold still applies.
+  g_nrf52_reset_reason=0;ina3221_battery::millivolts=3200;wakes=0;
+  locked.beforeRadio(feed);assert(wakes==3 && !saved.exists("/batlock.bin"));
+  assert(board.reads==0);
+ }
  assert(g.settings().enabled==0);
  // Fresh/default-off devices boot on any reading, even with a stale lock.
  for(bool present:{false,true})for(uint16_t mv:{0,2500,3400,4000,5000}){

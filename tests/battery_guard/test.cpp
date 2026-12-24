@@ -6,6 +6,7 @@
 #include <vector>
 #include <memory>
 #include "Arduino.h"
+uint32_t g_nrf52_reset_reason=0;
 uint32_t fake_ms=0;
 TickType_t fake_ticks=0;
 void (*wake_hook)()=nullptr;

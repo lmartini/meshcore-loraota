@@ -27,7 +27,16 @@ inline void delay(uint32_t ms) {
   fake_ms += ms; elapsed_ms += ms; sleeps.push_back(ms);
 }
 extern unsigned reset_low;
+#ifdef EBYTE_E22_900M33S
+extern bool radio_held;
+inline void digitalWrite(int pin, int val) {
+  assert(pin==P_LORA_RESET);
+  radio_held = val==LOW;
+  if (radio_held) ++reset_low;
+}
+#else
 inline void digitalWrite(int pin, int val) { assert(pin==P_LORA_RESET); if(val==LOW) ++reset_low; }
+#endif
 inline void vTaskDelay(TickType_t ticks) {
   fake_ticks += ticks;
   delay((uint64_t)ticks * 1000 / 1024);

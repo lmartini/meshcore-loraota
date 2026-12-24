@@ -16,7 +16,12 @@ struct FakeBoard {
   unsigned reads=0;
   bool deferred=false, powered=false;
   void beginForRadioStartup() { deferred=true; }
+#ifdef EBYTE_E22_900M33S
+  void holdRadioReset() { digitalWrite(P_LORA_RESET, LOW); }
+  void begin() { holdRadioReset(); }
+#else
   void begin() { assert(false); }
+#endif
   void setRadioStartupPower(bool on) { powered=on; }
   uint16_t getBattMilliVolts() {
     if (reads == readings.size()) throw std::runtime_error("end scenario");

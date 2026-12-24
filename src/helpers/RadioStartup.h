@@ -114,6 +114,9 @@ inline void waitForRetry() {
 }
 
 inline void beginRadio(void (*batteryGate)() = nullptr, bool externalBattery = false) {
+#if defined(EBYTE_E22_900M33S)
+  unsigned quickRetries = 2;
+#endif
   for (;;) {
     feedStartupWatchdogs();
 #if defined(MESH_DEBUG) && defined(NRF52_PLATFORM)
@@ -162,7 +165,7 @@ inline void beginRadio(void (*batteryGate)() = nullptr, bool externalBattery = f
 #if defined(RAK_4631) || defined(RAK_3401)
       board.setRadioStartupPower(true);
 #endif
-#if defined(XIAO_NRF52)
+#if defined(XIAO_NRF52) || defined(EBYTE_E22_900M33S)
       digitalWrite(P_LORA_RESET, HIGH);
       delay(10);
 #endif
@@ -173,6 +176,17 @@ inline void beginRadio(void (*batteryGate)() = nullptr, bool externalBattery = f
 #if defined(MESH_DEBUG) && defined(NRF52_PLATFORM)
   radio_startup::debugTrace("BOOT: radio_init failed");
 #endif
+#if defined(EBYTE_E22_900M33S)
+      board.holdRadioReset();
+      SPI.end();
+      if (quickRetries) {
+        --quickRetries;
+        Serial.println("Radio startup: E22 init failed; hardware reset and retry in 1 s");
+        feedStartupWatchdogs();
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        continue; // recheck the INA gate before releasing reset
+      }
+#endif
       Serial.println("Radio startup: initialization failed; retry in 30 min");
 #if defined(RAK_4631) || defined(RAK_3401)
       // RadioLib's Module has now been initialized, even if begin() failed.
@@ -181,7 +195,7 @@ inline void beginRadio(void (*batteryGate)() = nullptr, bool externalBattery = f
         digitalWrite(P_LORA_RESET, LOW);
       }
       SPI.end();
-#else
+#elif !defined(EBYTE_E22_900M33S)
       radio_driver.powerOff();
 #endif
     }

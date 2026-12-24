@@ -17,6 +17,10 @@ protected:
 public:
   PromicroBoard() : NRF52Board("ProMicro_OTA") {}
   void begin();
+#if defined(EBYTE_E22_900M33S)
+  void holdRadioReset();
+  void reboot() override;
+#endif
 
   #define BATTERY_SAMPLES 8
 

@@ -13,6 +13,28 @@ FakeBoard board;
 WatchdogMock external_watchdog;
 std::vector<bool> init_results;
 std::vector<uint64_t> attempts;
+#ifdef EBYTE_E22_900M33S
+bool radio_held=false;
+unsigned gates=0;
+void checkBattery() {
+  assert(radio_held);
+  ++gates;
+}
+bool radio_init() {
+  assert(!radio_held && gates==attempts.size()+1);
+  attempts.push_back(elapsed_ms);
+  return attempts.size()==4;
+}
+int main() {
+  radio_startup::beginBoard();
+  radio_startup::beginRadio(checkBattery,true);
+  // Two fast retries, then fall back to normal backoff. Each attempt
+  // includes 10 ms to settle after releasing the radio's reset line.
+  assert((attempts==std::vector<uint64_t>{10,1020,2030,2040+radio_startup::RETRY_MS}));
+  assert(board.reads==0 && reset_low==4 && SPI.stops==3 && gates==4);
+  std::cout << "PASS E22: reset, requalification, bounded retries and no ADC gate\n";
+}
+#else
 bool radio_init() {
   assert(board.deferred && board.powered);
   assert(board.readings[board.reads-1] > 3300);
@@ -51,3 +73,4 @@ int main() {
   assert(external_watchdog.calls>101*1800);
   std::cout << "PASS: strict voltage boundary, recovery, repeated failures, voltage recheck, sleep failure, wraparound, watchdog, 101 retries\n";
 }
+#endif
