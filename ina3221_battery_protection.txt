@@ -81,11 +81,11 @@ configured battery.check.interval determines the probe interval (default 300s).
 During recovery the probe happens after every one-second sleep. No flash write
 or manual reconfiguration is needed when the sensor returns.
 
-At EVERY INA-mode boot, including complete power loss, reset and the reset
-following a low-voltage event, radio initialization waits for a valid voltage
-at or above recovery for the entire configured delay. Thus the default 600s
-recovery delay also applies to an ordinary INA-mode reboot. Set a shorter
-battery.recovery.delay if appropriate. A low/failed reading resets the hold.
+With protection enabled, an INA-mode boot with no saved lock and a reading
+at or above recovery starts immediately. Otherwise a valid reading below
+recovery creates a persistent lock (see the ProMicro exception below).
+When locked, radio initialization waits for a valid voltage at or above
+recovery for the entire configured delay. A dip resets the hold.
 Each failed radio-initialization retry requalifies the battery as well.
 If INA disappears during the hold, a valid CPU voltage >3300mV immediately
 allows startup; if CPU voltage is too low, polling continues and still probes
@@ -168,3 +168,11 @@ voltage. With protection enabled and a valid low INA voltage, the normal
 shutdown and persistent recovery hold apply. Other RAK/XIAO targets retain
 the CPU-voltage fallback described above. `battery reset` restores this
 ProMicro target's disabled default, not the other boards' enabled default.
+
+After a software reset alone (SREQ), with no saved recovery lock, the E22
+uses the running shutdown threshold. Three readings below shutdown, 250 ms
+apart, set the lock. Cold starts and existing locks keep the recovery rule.
+The radio is held in hardware reset through qualification. If initialization
+fails, two one-second retries precede the normal 30-minute retry interval.
+Use "battery recovery" for lock, phase, reset flags and elapsed time. During
+a lock this is available on the USB console before the mesh starts.
