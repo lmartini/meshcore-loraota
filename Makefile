@@ -10,8 +10,8 @@ SHELL := /bin/sh
 
 PIO ?= $(HOME)/.venvs/meshcore/bin/pio
 INSTALL_DIR ?= ../../firmware
-COMPANION_VERSION ?= v3.7.1
-REPEATER_VERSION ?= v1.19.0-LoraOTA-v2.8.1
+COMPANION_VERSION ?= v3.7.2
+REPEATER_VERSION ?= v1.19.0-LoraOTA-v2.8.2
 PYTHON ?= python3
 GH ?= gh
 RELEASE_REPO ?= lmartini/meshcore-loraota

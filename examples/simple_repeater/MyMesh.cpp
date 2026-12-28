@@ -84,7 +84,7 @@ extern RuntimeBatteryGuard battery_guard;
 
 #define LAZY_CONTACTS_WRITE_DELAY    5000
 
-void MyMesh::putNeighbour(const mesh::Identity &id, uint32_t timestamp, float snr) {
+void MyMesh::putNeighbour(const mesh::Identity &id, uint32_t timestamp, float snr, uint32_t relay_time) {
 #if MAX_NEIGHBOURS // check if neighbours enabled
   // find existing neighbour, else use least recently updated
   uint32_t oldest_timestamp = 0xFFFFFFFF;
@@ -103,7 +103,9 @@ void MyMesh::putNeighbour(const mesh::Identity &id, uint32_t timestamp, float sn
     }
   }
 
-  // update neighbour info
+  // Never inherit the evicted node's relay time or move it backwards.
+  if (!id.matches(neighbour->id)) neighbour->relay_timestamp = 0;
+  if (relay_time > neighbour->relay_timestamp) neighbour->relay_timestamp = relay_time;
   neighbour->id = id;
   neighbour->advert_timestamp = timestamp;
   neighbour->heard_timestamp = getRTCClock()->getCurrentTime();
@@ -818,13 +820,25 @@ void MyMesh::onAdvertRecv(mesh::Packet *packet, const mesh::Identity &id, uint32
                           const uint8_t *app_data, size_t app_data_len) {
   mesh::Mesh::onAdvertRecv(packet, id, timestamp, app_data, app_data_len); // chain to super impl
 
-  // if this a zero hop advert (and not via 'Share'), add it to neighbours
-  if (packet->getPathHashCount() == 0 && !isShare(packet)) {
-    AdvertDataParser parser(app_data, app_data_len);
-    if (parser.isValid() && parser.getType() == ADV_TYPE_REPEATER) { // just keep neigbouring Repeaters
-      putNeighbour(id, timestamp, packet->getSNR());
+#if MAX_NEIGHBOURS
+  if (!app_data_len) return;
+  AdvertDataParser parser(app_data, app_data_len);
+  if (!parser.isValid() || parser.getType() != ADV_TYPE_REPEATER) return;
+  const uint32_t now = getRTCClock()->getCurrentTime();
+  const uint32_t relay_time = advertObservations.record(*packet, now);
+  if (isShare(packet)) return;
+  if (packet->getPathHashCount() == 0) {
+    putNeighbour(id, timestamp, packet->getSNR(), relay_time);
+  } else {
+    // Relays cannot create, evict, refresh or change the SNR of a neighbour.
+    for (auto& n : neighbours) {
+      if (n.heard_timestamp && id.matches(n.id)) {
+        n.relay_timestamp = now;
+        break;
+      }
     }
   }
+#endif
 }
 
 void MyMesh::onPeerDataRecv(mesh::Packet *packet, uint8_t type, int sender_idx, const uint8_t *secret,

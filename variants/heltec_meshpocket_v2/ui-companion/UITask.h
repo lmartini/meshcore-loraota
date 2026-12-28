@@ -40,14 +40,6 @@
   #else
     #define DISCOVERED_NODES_TABLE_SIZE 4
   #endif
-
-struct DiscoveredNode {
-  float snr_in;
-  float snr_out;
-  uint8_t pubkey_prefix[9];
-  uint8_t type;
-  char name[32];
-};
 #endif
 
 class UITask : public AbstractUITask {

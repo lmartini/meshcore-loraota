@@ -39,9 +39,9 @@
   #define PRESS_LABEL "long press"
 #endif
 
-// Copied from simple_repeater
-#define CTL_TYPE_NODE_DISCOVER_REQ      0x80
-#define CTL_TYPE_NODE_DISCOVER_RESP     0x90
+#if UI_DISCOVER_SCREEN
+  #include <helpers/ui/RepeaterDiscovery.h>
+#endif
 
 #include "icons.h"
 
@@ -176,10 +176,7 @@ class HomeScreen : public UIScreen {
   int recent_next_idx;
   AdvertPath recent[UI_RECENT_LIST_SIZE];
 #if UI_DISCOVER_SCREEN
-  DiscoveredNode discovered[DISCOVERED_NODES_TABLE_SIZE]; // not circular, latest discovered nodes are not kept
-  uint32_t disc_node_req_tag = 0;
-  uint32_t disc_nodes_count = 0;
-  uint32_t discovery_req_time = 0;
+  RepeaterDiscovery<DISCOVERED_NODES_TABLE_SIZE> discovery;
 #endif
 
   void renderBatteryIndicator(DisplayDriver& display, uint16_t batteryMilliVolts) {
@@ -291,40 +288,19 @@ public:
   }
 
 #if UI_DISCOVER_SCREEN
-  bool sendDiscoverRequest() {
-    uint8_t cmd_bytes[6];
-    cmd_bytes[0] = CTL_TYPE_NODE_DISCOVER_REQ | 1; // DISCOVER_REQ | prefix only
-    cmd_bytes[1] = 0xFF;     // Repeaters
-    _task->getMesh()->getRNG()->random((uint8_t *) &disc_node_req_tag, 4);  // generate random tag
-    memcpy(&cmd_bytes[2], &disc_node_req_tag, 4);
-    disc_nodes_count = 0;
-    mesh::Packet* req = _task->getMesh()->createControlData(cmd_bytes, sizeof(cmd_bytes));
-    if (req) {
-      _task->getMesh()->sendZeroHop(req);
-      discovery_req_time = millis();
-      return true;
-    }
-    return false;
-  }
+  void clearDiscovery() { discovery.clear(); }
 
-  void handleDiscoverResponse(const mesh::Packet* packet) {
-    if (disc_nodes_count < DISCOVERED_NODES_TABLE_SIZE && memcmp(&packet->payload[2], &disc_node_req_tag, 4) == 0) {
-      auto d = &discovered[disc_nodes_count++];
-      memcpy(d->pubkey_prefix, &packet->payload[6], 8);
-      d->type = packet->payload[0] & 0xF;
-      d->snr_out = ((int8_t)packet->payload[1]) / 4.0;
-      d->snr_in = radio_driver.getLastSNR();
-      ContactInfo* c = _task->getMesh()->lookupContactByPubKey(&packet->payload[6], 8);
-      if (c != NULL) {
-        strncpy(d->name, c->name, 32);
-      } else {
-        d->name[0] = 0;
-      }
-    }
+  bool handleDiscoverResponse(const mesh::Packet* packet) {
+    return _page == HomePage::DISCOVERY &&
+        discovery.receive(*packet, _task->getMesh()->self_id.pub_key,
+                          (int)radio_driver.getLastRSSI(), millis());
   }
 #endif
 
   void poll() override {
+#if UI_DISCOVER_SCREEN
+    discovery.poll(millis());
+#endif
     if (_shutdown_init && !_task->isButtonPressed()) {  // must wait for USR button to be released
       _task->shutdown();
     }
@@ -735,44 +711,8 @@ public:
 #endif
 #if UI_DISCOVER_SCREEN
     } else if (_page == HomePage::DISCOVERY) {
-      int count = disc_nodes_count;
-      display.setColor(UIColor::primary_txt);
-      int y = 20;
-      for (int i = 0; i < count; i++, y += 11) {
-        char name[32];
-        auto a = &discovered[i];
-        if ((a->name[0] == 0) || !_node_prefs->ui_nd_name) {
-          mesh::Utils::toHex(name, a->pubkey_prefix, 4);
-        } else {
-          strncpy(name, a->name, 32);
-        }
-        char filtered_name[sizeof(name)];
-        char snr_s[12];
-        if (strlen(name) <= 8) { // display snr_o
-          sprintf(snr_s, "%02.1f>%02.1f", a->snr_out, a->snr_in);
-        } else {
-          sprintf(snr_s, "%02.1f", a->snr_in);
-        }
-        int snr_width = display.getTextWidth(snr_s);
-        int max_name_width = display.width() - snr_width - 1;
-        display.translateUTF8ToBlocks(filtered_name, name, sizeof(filtered_name));
-        display.drawTextEllipsized(0, y, max_name_width, filtered_name);
-        display.setCursor(display.width() - snr_width - 1, y);
-        display.print(snr_s);
-      }
-      if (millis() < discovery_req_time + 5000) {
-        return 1000; // more frequent updates just after req
-#ifdef Vision_Master_E290
-      } else {
-        // Eight rows at y=20..97 leave room for the hint at the bottom.
-        display.drawTextCentered(display.width() / 2, display.height()-14,
-                                 "discover: " PRESS_LABEL);
-#else
-      } else if (count < DISCOVERED_NODES_TABLE_SIZE -1) { // show only 5 sec after last disc
-        y = 10 + 11 * DISCOVERED_NODES_TABLE_SIZE;
-        display.drawTextCentered(display.width() / 2, y, "discover: " PRESS_LABEL);
-#endif
-      }
+      return discovery.render(display, *_task->getMesh(), _node_prefs->ui_nd_name,
+                              "discover: " PRESS_LABEL, millis());
 #endif
 #ifndef UI_NO_HIBERNATE
     } else if (_page == HomePage::SHUTDOWN) {
@@ -793,10 +733,16 @@ public:
 
   bool handleInput(char c) override {
     if (c == KEY_LEFT || c == KEY_PREV) {
+#if UI_DISCOVER_SCREEN
+      clearDiscovery();
+#endif
       _page = (_page + HomePage::Count - 1) % HomePage::Count;
       return true;
     }
     if (c == KEY_NEXT || c == KEY_RIGHT) {
+#if UI_DISCOVER_SCREEN
+      clearDiscovery();
+#endif
       _page = (_page + 1) % HomePage::Count;
       if (_page == HomePage::RECENT) {
         _task->showAlert("Recent adverts", 800);
@@ -862,9 +808,7 @@ public:
 #endif
 #if UI_DISCOVER_SCREEN
     if (c == KEY_ENTER && _page == HomePage::DISCOVERY) {
-      if (millis() > discovery_req_time + 5000) { // rate limiter
-        sendDiscoverRequest();
-      }
+      if (!discovery.start(*_task->getMesh(), millis())) _task->showAlert("Scan busy", 800);
       return true;
     }
     if (c == KEY_SELECT && _page == HomePage::DISCOVERY) {
@@ -1116,8 +1060,8 @@ void UITask::onDiscoveredContact(ContactInfo &contact, bool is_new, uint8_t path
 
 void UITask::onControlDataRecv(const mesh::Packet* packet) {
 #if UI_DISCOVER_SCREEN
-  if (packet->payload_len >= 14 && (packet->payload[0] & 0xF0) == CTL_TYPE_NODE_DISCOVER_RESP) {
-    ((HomeScreen *) home)->handleDiscoverResponse(packet);
+  if (curr == home && home && static_cast<HomeScreen*>(home)->handleDiscoverResponse(packet)) {
+    _next_refresh = 0;
   }
 #endif
 }
@@ -1144,6 +1088,9 @@ void UITask::userLedHandler() {
 }
 
 void UITask::setCurrScreen(UIScreen* c) {
+#if UI_DISCOVER_SCREEN
+  if (curr && curr == home && c != home) static_cast<HomeScreen*>(home)->clearDiscovery();
+#endif
   curr = c;
   _next_refresh = 100;
 }

@@ -125,6 +125,9 @@ protected:
   */
   virtual void onAdvertRecv(Packet* packet, const Identity& id, uint32_t timestamp, const uint8_t* app_data, size_t app_data_len) { }
 
+  // Opt in to a second signature check for local observation only.
+  virtual bool wantDuplicateAdvert(const Packet* packet) { return false; }
+
   /**
    * \brief  A (now decrypted) data packet has been received.
    *         NOTE: these can be received multiple times (per sender/contents), via different routes

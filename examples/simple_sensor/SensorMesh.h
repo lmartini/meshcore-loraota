@@ -43,7 +43,7 @@
 #endif
 
 #ifndef FIRMWARE_VERSION
-  #define FIRMWARE_VERSION   "v1.19.0-LoraOTA-v2.8.1"
+  #define FIRMWARE_VERSION   "v1.19.0-LoraOTA-v2.8.2"
 #endif
 
 #define MAX_SEARCH_RESULTS     24

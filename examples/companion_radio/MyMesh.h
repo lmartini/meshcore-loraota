@@ -15,7 +15,7 @@
 #endif
 
 #ifndef FIRMWARE_VERSION
-#define MC_COMPANION_RELEASE "3.7.1"
+#define MC_COMPANION_RELEASE "3.7.2"
 #define FIRMWARE_VERSION "v1.19.0-LoraOTA-v" MC_COMPANION_RELEASE
 // Device info has 20 bytes including the NUL. Keep the complete release number.
 #define MC_DEVICE_INFO_VERSION "v1.19-LoraOTA-" MC_COMPANION_RELEASE
