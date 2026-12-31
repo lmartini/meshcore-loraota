@@ -1,6 +1,6 @@
 # MeshCore High Speed Mode • HSMv1
 
-[User guide • repeater 2.9 and companion 3.8](../docs/HSMv1.md)
+[User guide • repeater 2.9.1 and companion 3.8](../docs/HSMv1.md)
 
 **HSM v1 , untested.** For field operation use the guide above. The early phase notes below describe simulator work.
 
@@ -11,6 +11,16 @@ See [Phase 2](PHASE2.md) for the optional RAK4631 survey firmware.
 Portable C++11 core and Linux simulator for design v0.7. The reference is
 `lmartini/meshcore-loraota` v1.19 at `9e08ec1a62dc`. The Phase 1 core and
 simulator live in `hsm/`. The existing direct LoRaOTA sender is unchanged.
+
+## Build coverage
+
+Run `make hsm-list` for the environment, package, versioned basename and optional BIN extraction. `make hsm`, `make install-hsm`, `make clean-hsm` and `make release-build-hsm` share this list. Add `HSM_PROFILE=core` for ten primary repeaters and six companions. The full default selection includes 116 additional repeater configurations. Individual builds also work with `pio run -e SenseCap_Solar_hsm_repeater`.
+
+The transport requires an SX1262-compatible wrapper, supported randomness and filesystem APIs, and a board suited to the configured HSM frequencies. ESP32 and nRF52 repeater variants inherit their normal pin mappings, RF power limits and board options. The dedicated LoRaOTA layouts take precedence on SenseCAP Solar and XIAO S3 WIO. RP2040, STM32, SX1268, SX127x and LR-family radios need separate porting. Sensors remain destinations. A companion needs its own controller and local image source to originate a transfer.
+
+After changing board variants, use `python3 tools/hsm_targets.py --pio /path/to/pio` without local overrides and review the generated `hsm/targets.ini`. Use `--check` for a read-only comparison. Update the inventory tests if the supported list changes.
+
+Release builds stop on failure by default. For a broad build on a host with missing optional toolchains, `make release-build-hsm HSM_ALLOW_PARTIAL=1 RELEASE_TAG=TAG` records failed extended PlatformIO builds under `unavailable_hsm` in the manifest and in the notes. The core remains required. Missing outputs, stale files, version errors and invalid archives still stop packaging. Review all exclusions before publication.
 
 ## Run from the repository root
 

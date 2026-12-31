@@ -93,6 +93,10 @@ def build(args, destination):
         filenames.update(names)
         specs.append((env, ext, stem, extract))
     require(bool(specs), 'No environments selected.')
+    optional = set(getattr(args, 'optional_hsm', []))
+    require(optional <= environments and all('_hsm_repeater' in e for e in optional)
+            and optional != environments, 'Invalid optional environment list.')
+    unavailable = []
     destination.parent.mkdir(parents=True, exist_ok=True)
     stage = Path(tempfile.mkdtemp(prefix='.release-building-', dir=destination.parent))
     try:
@@ -101,10 +105,17 @@ def build(args, destination):
         for env, ext, stem, extract in specs:
             # Clean each selected environment so old firmware cannot be packaged
             # after a failed/skipped build. Do not scan INSTALL_DIR for binaries.
-            run(args.pio, 'run', '-e', env, '-t', 'clean')
             source = Path('.pio/build') / env / ('firmware.' + ext)
-            require(not source.exists(), f'Clean left {source}; refusing stale firmware.')
-            run(args.pio, 'run', '-e', env)
+            try:
+                run(args.pio, 'run', '-e', env, '-t', 'clean')
+                require(not source.exists(), f'Clean left {source}; refusing stale firmware.')
+                run(args.pio, 'run', '-e', env)
+            except subprocess.CalledProcessError as error:
+                if env not in optional or error.returncode <= 0:
+                    raise
+                unavailable.append(env)
+                print(f'WARNING: failed to build {env}, excluded from release.', file=sys.stderr)
+                continue
             require(source.is_file() and source.stat().st_size > 0, f'Missing/empty {source}')
             target = stage / (stem + '.' + ext)
             shutil.copyfile(source, target)
@@ -127,6 +138,8 @@ def build(args, destination):
         manifest = {'schema': 1, 'tag': args.tag, 'repository': args.repo,
                     'commit': commit, 'built_utc': datetime.now(timezone.utc).isoformat(),
                     'platformio': pio_version, 'artifacts': artifacts}
+        if unavailable:
+            manifest['unavailable_hsm'] = unavailable
         (stage / 'build-manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
         notes = [f'# {args.tag}', '', f'Source commit: `{commit}`',
                  f'PlatformIO: {pio_version}', '',
@@ -139,6 +152,10 @@ def build(args, destination):
         notes += [f"| `{a['environment']}` | `{a['file']}` |" for a in artifacts]
         notes += ['', 'Verify downloaded assets with `sha256sum -c SHA256SUMS.txt`.',
                   'See the tagged source documentation for installation and recovery.']
+        if unavailable:
+            notes += ['', '## Excluded configurations', '',
+                      'These extended HSM builds failed. No images are supplied for them.', '']
+            notes += [f'- `{env}`' for env in unavailable]
         change_notes = Path('docs/releases') / (args.tag + '.md')
         if change_notes.is_file():
             # Release prose must belong to the source commit, just like code.
@@ -227,6 +244,7 @@ def main():
     parser.add_argument('--directory', required=True)
     parser.add_argument('--pio', default='pio')
     parser.add_argument('--gh', default='gh')
+    parser.add_argument('--optional-hsm', action='append', default=[])
     parser.add_argument('--item', action='append', default=[])
     args = parser.parse_args()
     check_tag(args.tag)

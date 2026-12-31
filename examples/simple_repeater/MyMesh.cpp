@@ -25,8 +25,10 @@ void MyMesh::hsmBindReply(const char* text,const mesh::Packet* packet) {
   surveys.bind(text,packet);
 }
 bool MyMesh::hsmBlocked() const {
-  return set_radio_at || revert_radio_at || board_lora_ota::isPending() ||
-         _cli_reboot.pending() || hsmRadio.reserved();
+#ifdef MESHCORE_LORA_OTA
+  if (board_lora_ota::isPending()) return true;
+#endif
+  return set_radio_at || revert_radio_at || _cli_reboot.pending() || hsmRadio.reserved();
 }
 #endif
 

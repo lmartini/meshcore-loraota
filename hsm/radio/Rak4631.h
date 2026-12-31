@@ -3,7 +3,8 @@
 #include "Ownership.h"
 
 // target.cpp constructs the single transceiver used by radio_driver.
-extern CustomSX1262 radio;
+#include <helpers/RadioStartup.h>
+extern RADIO_CLASS radio;
 
 namespace hsm {
 namespace survey {
@@ -23,12 +24,24 @@ public:
   bool healthy() const {
 #ifdef E290_REPEATER
     return e290_battery::hsmHealthy();
-#else
+#elif defined(RUNTIME_BATTERY_PROTECTION) && defined(NRF52_POWER_MANAGEMENT) && !defined(ETHERNET_ENABLED)
     uint16_t mv=battery_guard.voltage();
     if ((!battery_guard.externalSource() || battery_guard.usingCPUFallback()) &&
         board.isExternalPowered()) return true;
     const bool external=battery_guard.externalSource() && !battery_guard.usingCPUFallback();
     return mv>=battery_guard.activeWarning() && mv<=(external ? 26000 : 5000);
+#elif defined(SEEED_XIAO_S3) && !defined(PIN_VBAT_READ) && (defined(MESHCORE_ESP32_LORA_OTA) || defined(XIAO_S3_EXPANSION_OLED))
+    // Same externally-powered, no-ADC exception as RadioStartup.
+    return true;
+#else
+    // Avoid synchronous ADC reads in every radio slot. Use the startup floor.
+    static uint32_t sampled=0;
+    static bool valid=false, ok=false;
+    if (!valid || millis()-sampled>=5000) {
+      ok=board.getBattMilliVolts()>radio_startup::MIN_BATTERY_MV;
+      sampled=millis(); valid=true;
+    }
+    return ok;
 #endif
   }
   uint32_t home() const { return uint32_t(double(held ? freq : radio.freqMHz)*1000000.0+0.5); }

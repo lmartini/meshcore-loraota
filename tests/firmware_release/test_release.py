@@ -106,6 +106,49 @@ class Workflow(unittest.TestCase):
         image.write_bytes(b'v1.19.0-LoraOTA-v2.7.3\0')
         r.check_receiver_version('SenseCap_Solar_repeater_loraota', stem, image)
 
+    def test_hsm_matrix(self):
+        def specs(profile):
+            root = HELPER.parents[1]
+            lines = subprocess.check_output(['make', '-s', '--no-print-directory', 'hsm-list',
+                                              'HSM_PROFILE=' + profile], cwd=root, text=True)
+            return [line.split('|') for line in lines.splitlines()]
+        full, core = specs('all'), specs('core')
+        self.assertEqual(len(full), 132)
+        self.assertEqual(len(core), 16)
+        self.assertTrue(all(item in full for item in core))
+        for entries, count in [(full, 138), (core, 21)]:
+            names = set()
+            self.assertEqual(len(entries), len({x[0] for x in entries}))
+            for env, ext, stem, extract in entries:
+                self.assertIn('_hsm_', env)
+                self.assertTrue(stem.startswith(env))
+                names.add(stem + '.' + ext)
+                if extract:
+                    self.assertEqual((ext, extract), ('zip', 'bin'))
+                    names.add(stem + '.bin')
+            self.assertEqual(len(names), count)
+        primary = {e: (ext, extract) for e, ext, stem, extract in core}
+        for board in ['Xiao_nrf52', 'SenseCap_Solar', 'RAK_3401', 'RAK_4631', 'ProMicro_E22_900M33S']:
+            self.assertEqual(primary[board + '_hsm_repeater'], ('zip', 'bin'))
+        self.assertEqual(primary['Xiao_S3_WIO_hsm_repeater'], ('bin', ''))
+        self.assertIn(('WioTrackerL1_hsm_repeater', 'zip', ''),
+                      [(e, ext, extract) for e, ext, stem, extract in full])
+
+    def test_optional_hsm_error_reported(self):
+        env = 'optional_hsm_repeater'
+        self.args.item.append(env + '|bin|' + env + '_v1.19.0-HSMv1-v2.9.1|')
+        self.args.optional_hsm = [env]
+        def fail_optional(*cmd, **kwargs):
+            if env in cmd and 'clean' not in cmd:
+                raise subprocess.CalledProcessError(1, cmd)
+            return self.mockrun(*cmd, **kwargs)
+        r.run = fail_optional
+        self.build()
+        manifest = r.verify(self.destination)
+        self.assertEqual(manifest['unavailable_hsm'], [env])
+        self.assertFalse(any(a['environment'] == env for a in manifest['artifacts']))
+        self.assertIn(env, (self.destination / 'RELEASE_NOTES.md').read_text())
+
     def test_hsm_versions(self):
         for role, release in [('repeater', '2.8.2'), ('companion_ble', '3.7.2')]:
             env = 'board_hsm_' + role

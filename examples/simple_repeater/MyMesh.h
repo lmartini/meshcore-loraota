@@ -8,6 +8,15 @@
 #include <RTClib.h>
 #include <target.h>
 
+#if defined(HSM_REPEATER) && defined(HSM_MAX_NEIGHBOURS)
+  // RouteProbe uses an 8-bit cursor. Keep the normal, non-HSM board setting intact.
+  #if HSM_MAX_NEIGHBOURS < 1 || HSM_MAX_NEIGHBOURS > 255
+    #error "HSM_MAX_NEIGHBOURS must be in 1..255"
+  #endif
+  #undef MAX_NEIGHBOURS
+  #define MAX_NEIGHBOURS HSM_MAX_NEIGHBOURS
+#endif
+
 #if defined(NRF52_PLATFORM) || defined(STM32_PLATFORM)
   #include <InternalFileSystem.h>
 #elif defined(RP2040_PLATFORM)

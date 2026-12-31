@@ -1,13 +1,13 @@
 MeshCore v1.19 HSMv1 | Automatic temporary LoRaOTA allowances
 ============================================================
 
-HSM v1 , untested. See docs/HSMv1.md for the 2.9 / 3.8 guide.
+HSM v1 , untested. See docs/HSMv1.md for the 2.9.1 / 3.8 guide.
 Update every relay on the selected route. Use an E290, E290 2W,
 Wio Tracker L1 Pro or Heltec V4 OLED HSM companion.
 
   make hsm-repeater hsm-companion
 
-RAK4631, E290 and E290 2W repeaters can all serve as the last HSM hop.
+All HSM repeater variants can serve as the last hop. See make hsm-list.
 The separate destination can be a sensor or repeater with its existing
 LoRaOTA receiver. Direct LoRaOTA remains available in Find receivers and
 Saved sessions. HSM uses the companion over paired BLE or a trusted Wi-Fi

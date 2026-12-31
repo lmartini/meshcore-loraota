@@ -1,6 +1,6 @@
 # HSMv1 user guide
 
-MeshCore v1.19.0 | Repeater 2.9 | Companion 3.8
+MeshCore v1.19.0 | Repeater 2.9.1 | Companion 3.8
 
 **HSM v1 , untested.** Bench verification on physical radios is outstanding. Start with accessible equipment and a known recovery path.
 
@@ -51,7 +51,7 @@ Expect one continuous session. After `LoRaOTA complete`, dismiss the result, rec
 | Role | Supported equipment | Responsibility |
 | --- | --- | --- |
 | Sender | E290, E290 2W, Wio Tracker L1 Pro or Heltec V4 OLED with HSM | Reads the BIN, authenticates and starts the path. |
-| Relay | RAK4631, E290 or E290 2W HSM repeater | Forwards blocks and acknowledges its link. Any can serve as last relay. |
+| Relay | HSM repeater with a supported SX1262 radio | Forwards blocks and acknowledges its link. Any can serve as last relay. |
 | Target | Compatible LoRaOTA repeater or sensor | Receives the final direct transmission and installs its own application. |
 
 The final direct link adds one RF link beyond the HSM relay count. Do not include the target as an `hsm hop`. A nearby target with no relay can use the existing direct sender workflow.
@@ -63,8 +63,13 @@ The final direct link adds one RF link beyond the HSM relay count. Do not includ
 | RAK4631 | 4631 | Application BIN. For a repeater use the BIN extracted from its application DFU ZIP. |
 | E290 | 2900 | Standard E290 application BIN for the target role. |
 | E290 2W | 2902 | Dedicated 2W BIN for the modified radio hardware. |
+| RAK3401 | 3401 | Extracted application BIN. |
+| XIAO nRF52 | 52840 | Select `Xiao_nrf52` only. |
+| SenseCAP Solar | 52840 | Select `SenseCap_Solar` only. |
+| ProMicro E22 | 9033 | Use the 900M33S build. |
+| XIAO S3 WIO | 3233 | Use the S3 WIO OTA partition layout. |
 
-These are the HSM relay platforms. Other destinations need an existing compatible LoRaOTA receiver and the corresponding application. This release supplies no sensor firmware or bootloader. An nRF52 target requires its LoRaOTA-capable bootloader. An ESP32 target requires a compatible OTA layout with sufficient space.
+**XIAO nRF52 and SenseCAP Solar share an image ID.** Check the filename and hardware before sending. Other HSM variants can relay traffic. Updating a relay itself over LoRa requires a compatible receiver, bootloader and flash layout. This release supplies no sensor firmware or bootloader.
 
 ### Local image checklist
 
@@ -198,7 +203,7 @@ The final relay must hear a fresh direct response with the requested target role
 
 ### Check the neighbor table
 
-The listed HSM repeaters build with `MAX_NEIGHBOURS=50`. Tracking is compiled in. On each relevant repeater, issue the following through its admin CLI. Allow time for replies before repeating `neighbors`.
+HSM repeaters store 150 direct repeater neighbors by default. Adjust `neighbours` in the `[hsm_repeater]` section of `hsm/platformio.ini` from 1 to 255 and rebuild. When full, a new direct neighbor replaces the one heard least recently. The CLI shows only a short list. HSM reads up to two fresh records per page. Use the repeater admin CLI and allow time for replies.
 
 ~~~text
 neighbors
@@ -206,7 +211,7 @@ discover.neighbors
 neighbors
 ~~~
 
-The short list shows the key prefix, seconds since last heard and SNR in quarter-dB units. Divide the last number by four. For example, 32 means +8 dB. A relayed advert alone cannot establish a direct neighbor. Check both ends of a missing link.
+Entries show the key prefix, age in seconds and SNR in quarter-dB units. Divide by four for dB. Relayed adverts do not establish direct neighbors.
 
 ### Enter a manual path
 
@@ -509,7 +514,7 @@ Start with a known target, one healthy relay and an independently recoverable de
 
 | Device | Expected output from `ver` |
 | --- | --- |
-| HSM repeater | `v1.19.0-HSMv1-v2.9` |
+| HSM repeater | `v1.19.0-HSMv1-v2.9.1` |
 | HSM companion | `v1.19.0-hsm-v3.8` |
 
 The HSM version strings live in `hsm/platformio.ini`. The Makefile derives HSM filenames from the same values. The ordinary LoRaOTA, sensor and bootloader versions are separate.
@@ -517,26 +522,30 @@ The HSM version strings live in `hsm/platformio.ini`. The Makefile derives HSM f
 ### Build targets
 
 ~~~bash
-make hsm-repeater
-make hsm-companion
+make hsm-list
+make hsm
 make install-hsm
 ~~~
 
-Use `make hsm` to build both groups. The default PlatformIO executable is `~/.venvs/meshcore/bin/pio`. Override `PIO` when needed. Installation copies named outputs into `../../firmware` by default. It does not flash a device or publish a release.
+The full list contains 126 repeater configurations and six companions. Bridge, GPS, logging and display variants count separately. Use `make hsm HSM_PROFILE=core` for ten primary repeaters and six companions. Select a single configuration by name for development.
 
-| PlatformIO environment | Output and role |
+~~~bash
+make Xiao_nrf52_hsm_repeater
+make SenseCap_Solar_hsm_repeater
+make Xiao_S3_WIO_hsm_repeater
+~~~
+
+| Group | Output |
 | --- | --- |
-| `RAK_4631_hsm_repeater` | DFU ZIP and extracted application BIN. Relay. |
-| `Heltec_E290_hsm_repeater` | BIN. Standard E290 relay. |
-| `Heltec_E290_2W_hsm_repeater` | BIN. E290 2W relay. |
-| `Heltec_E290_hsm_companion_ble_wifi_ota` | BIN. Full HSM OTA controller. |
-| `Heltec_E290_2W_hsm_companion_ble_wifi_ota` | BIN. Full HSM OTA controller. |
-| `heltec_v4_hsm_companion_radio_wifi` | BIN. Full HSM OTA controller over Wi-Fi. |
-| `WioTrackerL1Pro_hsm_companion_ble_ota` | ZIP. Full HSM OTA controller over BLE. |
-| `LilyGo_T-Echo_Card_hsm_companion_ble_ota` | ZIP. No HSM OTA controller. |
-| `ThinkNode_M1_hsm_companion_ble_ota` | ZIP. No HSM OTA controller. |
+| RAK4631, RAK3401, SenseCAP Solar, XIAO nRF52 and ProMicro E22 900M33S | DFU ZIP plus application BIN. RAK4631 GPS power is in the extended set. |
+| E290, E290 2W and XIAO S3 WIO | ESP32 application BIN with LoRaOTA receiver. |
+| Other HSM repeaters including Heltec V3 and V4 | Relay builds with DFU ZIP on nRF52 or BIN on ESP32. No LoRaOTA receiver. |
+| E290, E290 2W, Heltec V4 and Wio Tracker L1 Pro companions | Full OTA controllers. |
+| T-Echo Card and ThinkNode M1 companions | BLE ZIP without an HSM OTA controller. |
 
-> Use `make release-build-hsm` for the HSM release. It selects nine environments producing ten firmware assets. The plain `release-build` and `release-build-companion` targets include legacy configurations.
+`make install-hsm` copies the selected files into `../../firmware`. Use `make release-build-hsm RELEASE_TAG=meshcore-v1.19-hsm-2.9.1` to stage a clean build. Read the release manifest to see which variants shipped.
+
+> The full set has 138 firmware files. The core set has 21. The release script checks exact filenames and includes the PDF at publication.
 
 ## Validation and release checklist
 
@@ -569,6 +578,6 @@ Set `HSM_TEST_BIN` to an absolute E290 application BIN path to exercise a real i
 
 ### Publish the matching source
 
-Commit the manual and tracked notes before building. Stage the HSM-only release from a clean checkout, verify the ten firmware files and checksums, then tag the exact build commit. The release helper uploads a draft, downloads and verifies the assets and makes the release public.
+Commit the manual and tracked notes before building. Stage the HSM-only release from a clean checkout, verify the selected firmware files and checksums, then tag the exact build commit. The release helper uploads a draft, downloads and verifies the assets and makes the release public.
 
-> Release tag `meshcore-v1.19-hsm-2.9`. Retain the requested status **HSM v1 , untested.** until physical testing is recorded. Never move a published tag to a different build.
+> Release tag `meshcore-v1.19-hsm-2.9.1`. Retain the requested status **HSM v1 , untested.** until physical testing is recorded. Never move a published tag to a different build.

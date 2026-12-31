@@ -84,9 +84,24 @@ ifneq ($(words $(HSM_REPEATER_VERSION) $(HSM_COMPANION_VERSION)),2)
 $(error Missing HSM versions in hsm/platformio.ini)
 endif
 
-HSM_REPEATER_ZIP := RAK_4631_hsm_repeater
-HSM_REPEATER_BIN := Heltec_E290_hsm_repeater Heltec_E290_2W_hsm_repeater
-HSM_REPEATERS := $(HSM_REPEATER_ZIP) $(HSM_REPEATER_BIN)
+# Consume the exact same environment list as PlatformIO. Only OTA-capable
+# nRF52 images get an additional raw BIN. Keep stock firmware recipes intact.
+HSM_PROFILE ?= all
+ifneq ($(HSM_PROFILE),all)
+ifneq ($(HSM_PROFILE),core)
+$(error HSM_PROFILE must be all or core)
+endif
+endif
+hsm_targets = $(shell awk '/^\[env:/ { name=substr($$0,6,length($$0)-6) } \
+  /^custom_hsm_package/ { pkg=$$3 } \
+  /^custom_hsm_group/ && pkg=="$(1)" && ("$(2)"=="all" || $$3=="$(2)") {print name}' hsm/targets.ini)
+HSM_REPEATER_DFU := $(call hsm_targets,dfu,$(HSM_PROFILE))
+HSM_REPEATER_BIN := $(call hsm_targets,bin,$(HSM_PROFILE))
+HSM_REPEATER_ZIP := $(call hsm_targets,zip,$(HSM_PROFILE))
+HSM_REPEATERS := $(HSM_REPEATER_DFU) $(HSM_REPEATER_BIN) $(HSM_REPEATER_ZIP)
+ifeq ($(filter Xiao_nrf52_hsm_repeater,$(HSM_REPEATER_DFU)),)
+$(error Missing HSM repeater configuration)
+endif
 HSM_COMPANION_BIN := Heltec_E290_hsm_companion_ble_wifi_ota \
   heltec_v4_hsm_companion_radio_wifi \
   Heltec_E290_2W_hsm_companion_ble_wifi_ota
@@ -97,9 +112,15 @@ HSM_COMPANIONS := $(HSM_COMPANION_BIN) $(HSM_COMPANION_ZIP)
 HSM_ENVS := $(HSM_REPEATERS) $(HSM_COMPANIONS)
 
 $(foreach e,$(HSM_REPEATER_BIN),$(eval $(call FIRMWARE_TARGET,$(e),bin,$(e)_$(HSM_REPEATER_VERSION))))
-$(foreach e,$(HSM_REPEATER_ZIP),$(eval $(call FIRMWARE_TARGET,$(e),zip,$(e)-$(HSM_REPEATER_VERSION),bin)))
+$(foreach e,$(HSM_REPEATER_DFU),$(eval $(call FIRMWARE_TARGET,$(e),zip,$(e)-$(HSM_REPEATER_VERSION),bin)))
+$(foreach e,$(HSM_REPEATER_ZIP),$(eval $(call FIRMWARE_TARGET,$(e),zip,$(e)-$(HSM_REPEATER_VERSION))))
 $(foreach e,$(HSM_COMPANION_BIN),$(eval $(call FIRMWARE_TARGET,$(e),bin,$(e)_$(HSM_COMPANION_VERSION))))
 $(foreach e,$(HSM_COMPANION_ZIP),$(eval $(call FIRMWARE_TARGET,$(e),zip,$(e)_$(HSM_COMPANION_VERSION))))
+
+HSM_ITEMS := $(filter $(addsuffix |%,$(HSM_ENVS)),$(RELEASE_ITEMS))
+.PHONY: hsm-list
+hsm-list:
+	@printf '%s\n' $(foreach item,$(HSM_ITEMS),'$(item)')
 
 .PHONY: hsm hsm-repeater hsm-companion install-hsm clean-hsm
 hsm: hsm-repeater hsm-companion
@@ -112,6 +133,8 @@ help:
 	@printf '%s\n' \
 	  'make                  Build all $(words $(RELEASE_ITEMS)) environments' \
 	  'make hsm              Build HSM repeater and companion images' \
+	  'make hsm-list         List HSM environments and firmware filenames' \
+	  'make hsm HSM_PROFILE=core  Build primary repeaters and all HSM companions' \
 	  'make hsm-repeater     Build HSM repeaters only' \
 	  'make hsm-companion    Build HSM management companions only' \
 	  'make install-hsm      Build and install HSM images only' \
@@ -132,7 +155,12 @@ help:
 
 # Deliberately separate: normal builds/installs never publish to GitHub.
 .PHONY: release-build release-build-companion release-build-hsm release-publish
-release-build-hsm: RELEASE_ITEMS := $(filter $(addsuffix |%,$(HSM_ENVS)),$(RELEASE_ITEMS))
+# Fail closed by default. Opt in to reporting unavailable extended boards.
+ifeq ($(HSM_ALLOW_PARTIAL),1)
+HSM_EXTRA := $(foreach kind,dfu zip bin,$(call hsm_targets,$(kind),extra))
+release-build-hsm: OPTIONAL_ITEMS := $(filter $(HSM_ENVS),$(HSM_EXTRA))
+endif
+release-build-hsm: RELEASE_ITEMS := $(HSM_ITEMS)
 release-build-hsm: release-build
 
 # Reuse the full release pipeline, selecting only companion environments.
@@ -140,7 +168,7 @@ release-build-companion: RELEASE_ITEMS := $(foreach item,$(RELEASE_ITEMS),$(if $
 release-build-companion: release-build
 
 release-build:
-	"$(PYTHON)" tools/firmware_release.py build --tag "$(RELEASE_TAG)" --repo "$(RELEASE_REPO)" --directory "$(RELEASE_DIR)" --pio "$(PIO)" $(foreach item,$(RELEASE_ITEMS),--item '$(item)')
+	"$(PYTHON)" tools/firmware_release.py build --tag "$(RELEASE_TAG)" --repo "$(RELEASE_REPO)" --directory "$(RELEASE_DIR)" --pio "$(PIO)" $(foreach item,$(RELEASE_ITEMS),--item '$(item)') $(foreach env,$(OPTIONAL_ITEMS),--optional-hsm '$(env)')
 
 release-publish:
 	"$(PYTHON)" tools/firmware_release.py publish --tag "$(RELEASE_TAG)" --repo "$(RELEASE_REPO)" --directory "$(RELEASE_DIR)" --gh "$(GH)"
