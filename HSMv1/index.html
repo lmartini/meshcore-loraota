@@ -1,0 +1,3850 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Documentation for the open source MeshCore firmware">
+      
+      
+      
+        <link rel="canonical" href="https://meshcore-dev.github.io/meshcore/HSMv1/">
+      
+      
+        <link rel="prev" href="..">
+      
+      
+        <link rel="next" href="../cli_commands/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>HSMv1 user guide - MeshCore Docs</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../_stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    <body dir="ltr">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#hsmv1-user-guide" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="MeshCore Docs" class="md-header__button md-logo" aria-label="MeshCore Docs" data-md-component="logo">
+      
+  <img src="../_assets/meshcore.svg" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            MeshCore Docs
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              HSMv1 user guide
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/meshcore-dev/meshcore/" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    meshcore-dev/meshcore
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="MeshCore Docs" class="md-nav__button md-logo" aria-label="MeshCore Docs" data-md-component="logo">
+      
+  <img src="../_assets/meshcore.svg" alt="logo">
+
+    </a>
+    MeshCore Docs
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/meshcore-dev/meshcore/" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    meshcore-dev/meshcore
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Documentation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HSMv1 user guide
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HSMv1 user guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#your-first-update" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Your first update
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Your first update">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#before-you-start" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Before you start
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#1-check-the-path" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1 Check the path
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2-select-and-confirm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2 Select and confirm
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3-follow-the-transfer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3 Follow the transfer
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#hardware-and-image-selection" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hardware and image selection
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Hardware and image selection">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#identify-the-three-roles" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Identify the three roles
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#choose-the-target-application" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choose the target application
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#local-image-checklist" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Local image checklist
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#wio-and-heltec-v4-operation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Wio and Heltec V4 operation
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Wio and Heltec V4 operation">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#load-an-image-over-the-local-wireless-link" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Load an image over the local wireless link
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#check-local-storage" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check local storage
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#confirm-an-hsm-installation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Confirm an HSM installation
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#set-up-the-companion" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Set up the companion
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Set up the companion">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#contacts-and-access" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Contacts and access
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#select-the-channel-pool" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Select the channel pool
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#check-settings-after-restart" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check settings after restart
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#commission-remote-repeaters" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Commission remote repeaters
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Commission remote repeaters">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#inspect-a-site-over-meshcore" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Inspect a site over MeshCore
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#configure-the-selected-path-from-the-sender" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Configure the selected path from the sender
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#if-provisioning-stops-partway" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        If provisioning stops partway
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#find-or-specify-the-path" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Find or specify the path
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Find or specify the path">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#automatic-discovery" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Automatic discovery
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#check-the-neighbor-table" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check the neighbor table
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#enter-a-manual-path" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Enter a manual path
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#operate-and-monitor-an-update" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Operate and monitor an update
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Operate and monitor an update">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#read-the-preview" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Read the preview
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#use-the-e290-controls" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Use the E290 controls
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#understand-the-stages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Understand the stages
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#continuous-mode-and-site-limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Continuous mode and site limits
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Continuous mode and site limits">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#how-a-grant-works" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How a grant works
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#renewal-and-shutdown" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Renewal and shutdown
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#when-to-use-segmented-transfers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When to use segmented transfers
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cancel-recover-and-retry" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cancel, recover and retry
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Cancel, recover and retry">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#stop-an-active-job" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Stop an active job
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#decide-whether-another-transfer-is-needed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Decide whether another transfer is needed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#reuse-a-captured-session" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reuse a captured session
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#if-a-relay-becomes-unreachable" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        If a relay becomes unreachable
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#troubleshooting-by-symptom" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Troubleshooting by symptom
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Troubleshooting by symptom">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#isolate-a-weak-link" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Isolate a weak link
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#companion-command-reference" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Companion command reference
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#repeater-command-reference" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Repeater command reference
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#survey-the-radio-channels" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Survey the radio channels
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Survey the radio channels">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#take-a-manual-snapshot" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Take a manual snapshot
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#collect-background-observations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Collect background observations
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#interpret-the-measurements" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Interpret the measurements
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-the-data-moves" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How the data moves
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="How the data moves">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#one-image-two-radio-exchanges" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        One image, two radio exchanges
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#buffering-and-flow-control" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Buffering and flow control
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#timing-and-adaptation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Timing and adaptation
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#plan-transfer-time" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Plan transfer time
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Plan transfer time">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-affects-the-estimate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What affects the estimate
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#plan-the-first-site-trial" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Plan the first site trial
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#build-and-verify-the-firmware" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Build and verify the firmware
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Build and verify the firmware">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#release-identifiers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Release identifiers
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#build-targets" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Build targets
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#validation-and-release-checklist" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Validation and release checklist
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Validation and release checklist">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#reproduce-the-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reproduce the checks
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#acceptance-checks-for-physical-radios" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Acceptance checks for physical radios
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#publish-the-matching-source" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Publish the matching source
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cli_commands/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cli commands
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../companion_cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Companion CLI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../companion_protocol/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Companion Protocol
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../docs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Docs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../documentation-review/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Documentation review — 2026-11-26
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../e290-companion-ota/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    E290 companion and LoRa OTA sender
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../e290-repeater/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    E290 repeaters
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Frequently Asked Questions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../firmware-releases/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Build and publish firmware releases
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fork-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fork user guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../kiss_modem_protocol/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MeshCore KISS Modem Protocol
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../lora-ota/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Direct LoRa OTA receivers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../lora-sender-e290/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Legacy E290 dedicated sender
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../nrf52_power_management/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Nrf52 power management
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../number_allocations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Number Allocations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../packet_format/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Packet Format
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../payloads/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Payload Format
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../qr_codes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    QR Codes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../radio_presets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Radio Presets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../repeater-sensor-diagnostics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Repeater sensor identification and diagnostics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../runtime_battery_protection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Repeater and sensor battery management
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../stats_binary_frames/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stats Binary Frame Structures
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../terminal_chat_cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Terminal Chat CLI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../upstream-v1.19-integration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MeshCore v1.19 integration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_27" >
+        
+          
+          <label class="md-nav__link" for="__nav_27" id="__nav_27_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Releases
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_27_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_27">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Releases
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/meshcore-v1.18-loraota-2.7.1/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Meshcore v1.18 loraota 2.7.1
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/meshcore-v1.18-loraota-2.7.2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Meshcore v1.18 loraota 2.7.2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/meshcore-v1.19-hsm-2.9/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Meshcore v1.19 hsm 2.9
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/meshcore-v1.19-loraota-2.7.2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Meshcore v1.19 loraota 2.7.2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/meshcore-v1.19-loraota-2.7.3/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Meshcore v1.19 loraota 2.7.3
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/meshcore-v1.19-loraota-2.8.1/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Meshcore v1.19 loraota 2.8.1
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/meshcore-v1.19-loraota-2.8.2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Meshcore v1.19 loraota 2.8.2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/meshcore-v1.19-loraota-2.8/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Meshcore v1.19 loraota 2.8
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/meshcore-v1.19-loraota-companion-3.7.1/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Meshcore v1.19 loraota companion 3.7.1
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/meshcore-v1.19-loraota-companion-3.7.2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Meshcore v1.19 loraota companion 3.7.2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/meshcore-v1.19-loraota-companion-3.7/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Meshcore v1.19 loraota companion 3.7
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#your-first-update" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Your first update
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Your first update">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#before-you-start" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Before you start
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#1-check-the-path" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1 Check the path
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2-select-and-confirm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2 Select and confirm
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3-follow-the-transfer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3 Follow the transfer
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#hardware-and-image-selection" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hardware and image selection
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Hardware and image selection">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#identify-the-three-roles" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Identify the three roles
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#choose-the-target-application" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choose the target application
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#local-image-checklist" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Local image checklist
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#wio-and-heltec-v4-operation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Wio and Heltec V4 operation
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Wio and Heltec V4 operation">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#load-an-image-over-the-local-wireless-link" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Load an image over the local wireless link
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#check-local-storage" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check local storage
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#confirm-an-hsm-installation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Confirm an HSM installation
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#set-up-the-companion" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Set up the companion
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Set up the companion">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#contacts-and-access" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Contacts and access
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#select-the-channel-pool" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Select the channel pool
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#check-settings-after-restart" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check settings after restart
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#commission-remote-repeaters" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Commission remote repeaters
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Commission remote repeaters">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#inspect-a-site-over-meshcore" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Inspect a site over MeshCore
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#configure-the-selected-path-from-the-sender" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Configure the selected path from the sender
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#if-provisioning-stops-partway" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        If provisioning stops partway
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#find-or-specify-the-path" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Find or specify the path
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Find or specify the path">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#automatic-discovery" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Automatic discovery
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#check-the-neighbor-table" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check the neighbor table
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#enter-a-manual-path" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Enter a manual path
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#operate-and-monitor-an-update" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Operate and monitor an update
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Operate and monitor an update">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#read-the-preview" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Read the preview
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#use-the-e290-controls" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Use the E290 controls
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#understand-the-stages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Understand the stages
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#continuous-mode-and-site-limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Continuous mode and site limits
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Continuous mode and site limits">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#how-a-grant-works" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How a grant works
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#renewal-and-shutdown" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Renewal and shutdown
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#when-to-use-segmented-transfers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When to use segmented transfers
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cancel-recover-and-retry" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cancel, recover and retry
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Cancel, recover and retry">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#stop-an-active-job" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Stop an active job
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#decide-whether-another-transfer-is-needed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Decide whether another transfer is needed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#reuse-a-captured-session" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reuse a captured session
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#if-a-relay-becomes-unreachable" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        If a relay becomes unreachable
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#troubleshooting-by-symptom" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Troubleshooting by symptom
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Troubleshooting by symptom">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#isolate-a-weak-link" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Isolate a weak link
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#companion-command-reference" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Companion command reference
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#repeater-command-reference" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Repeater command reference
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#survey-the-radio-channels" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Survey the radio channels
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Survey the radio channels">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#take-a-manual-snapshot" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Take a manual snapshot
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#collect-background-observations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Collect background observations
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#interpret-the-measurements" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Interpret the measurements
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-the-data-moves" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How the data moves
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="How the data moves">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#one-image-two-radio-exchanges" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        One image, two radio exchanges
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#buffering-and-flow-control" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Buffering and flow control
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#timing-and-adaptation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Timing and adaptation
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#plan-transfer-time" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Plan transfer time
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Plan transfer time">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-affects-the-estimate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What affects the estimate
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#plan-the-first-site-trial" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Plan the first site trial
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#build-and-verify-the-firmware" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Build and verify the firmware
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Build and verify the firmware">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#release-identifiers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Release identifiers
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#build-targets" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Build targets
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#validation-and-release-checklist" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Validation and release checklist
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Validation and release checklist">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#reproduce-the-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reproduce the checks
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#acceptance-checks-for-physical-radios" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Acceptance checks for physical radios
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#publish-the-matching-source" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Publish the matching source
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+    <a href="https://github.com/meshcore-dev/meshcore/edit/main/docs/HSMv1.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
+    </a>
+  
+  
+
+
+<h1 id="hsmv1-user-guide">HSMv1 user guide</h1>
+<p>MeshCore v1.19.0 | Repeater 2.9 | Companion 3.8</p>
+<p><strong>HSM v1 , untested.</strong> Bench verification on physical radios is outstanding. Start with accessible equipment and a known recovery path.</p>
+<h2 id="your-first-update">Your first update</h2>
+<p>Use the companion to send a local application image to a named repeater or sensor through one to ten HSM repeaters. The last repeater runs the existing direct LoRaOTA exchange with the target.</p>
+<h3 id="before-you-start">Before you start</h3>
+<p>Use an HSM companion in normal companion mode. Choose an E290, E290 2W, Wio Tracker L1 Pro or Heltec V4 OLED. Connect to its local CLI over paired BLE or trusted Wi-Fi. Have a compatible application BIN in local storage, a reachable target, saved contacts and at least one enabled HSM relay. For first-time setup, complete sections 2 through 5 first.</p>
+<h3 id="1-check-the-path">1   Check the path</h3>
+<p>Run these on the companion. Substitute the exact name of the device that will receive the firmware. The example clears any old manual route.</p>
+<pre><code class="language-text">hsm route clear
+hsm route &quot;Valley Repeater&quot;
+hsm state
+hsm route page 1
+</code></pre>
+<p>Wait for discovery to finish before requesting a page. Read the remaining pages. Check the entry marked <code>OTA</code>. That device will be updated. Every preceding device forwards the image.</p>
+<h3 id="2-select-and-confirm">2   Select and confirm</h3>
+<pre><code class="language-text">hsm loraota &quot;Valley Repeater&quot;
+</code></pre>
+<p>Automatic routing runs again. On the E290, tap BOOT to browse files, tap USER to select, then check the target identity, board ID and image. Hold USER to confirm. Tap BOOT to go back before confirming. For Wio and V4 controls, see section 3.</p>
+<h3 id="3-follow-the-transfer">3   Follow the transfer</h3>
+<pre><code class="language-text">hsm state
+hsm continuous
+</code></pre>
+<p>Expect one continuous session. After <code>LoRaOTA complete</code>, dismiss the result, reconnect to the target and issue <code>ver</code> there. Check that it reports the intended version and responds to a normal command.</p>
+<blockquote>
+<p>Updating a sensor? Use <code>hsm loraota "Valley Sensor"</code> and a matching sensor image. A repeater and a sensor can share a board ID. Verify the application role as well as the board.</p>
+</blockquote>
+<h2 id="hardware-and-image-selection">Hardware and image selection</h2>
+<h3 id="identify-the-three-roles">Identify the three roles</h3>
+<table>
+<thead>
+<tr>
+<th>Role</th>
+<th>Supported equipment</th>
+<th>Responsibility</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sender</td>
+<td>E290, E290 2W, Wio Tracker L1 Pro or Heltec V4 OLED with HSM</td>
+<td>Reads the BIN, authenticates and starts the path.</td>
+</tr>
+<tr>
+<td>Relay</td>
+<td>RAK4631, E290 or E290 2W HSM repeater</td>
+<td>Forwards blocks and acknowledges its link. Any can serve as last relay.</td>
+</tr>
+<tr>
+<td>Target</td>
+<td>Compatible LoRaOTA repeater or sensor</td>
+<td>Receives the final direct transmission and installs its own application.</td>
+</tr>
+</tbody>
+</table>
+<p>The final direct link adds one RF link beyond the HSM relay count. Do not include the target as an <code>hsm hop</code>. A nearby target with no relay can use the existing direct sender workflow.</p>
+<h3 id="choose-the-target-application">Choose the target application</h3>
+<table>
+<thead>
+<tr>
+<th>Target hardware</th>
+<th>Image ID</th>
+<th>What to select</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RAK4631</td>
+<td>4631</td>
+<td>Application BIN. For a repeater use the BIN extracted from its application DFU ZIP.</td>
+</tr>
+<tr>
+<td>E290</td>
+<td>2900</td>
+<td>Standard E290 application BIN for the target role.</td>
+</tr>
+<tr>
+<td>E290 2W</td>
+<td>2902</td>
+<td>Dedicated 2W BIN for the modified radio hardware.</td>
+</tr>
+</tbody>
+</table>
+<p>These are the HSM relay platforms. Other destinations need an existing compatible LoRaOTA receiver and the corresponding application. This release supplies no sensor firmware or bootloader. An nRF52 target requires its LoRaOTA-capable bootloader. An ESP32 target requires a compatible OTA layout with sufficient space.</p>
+<h3 id="local-image-checklist">Local image checklist</h3>
+<p>The E290 picker reads regular files in <code>/ota</code> on local storage. Use a short, distinct name ending in <code>.bin</code>. It skips hidden names and names of 96 bytes or more and lists at most 32 files. The image must already be on the companion. Use the existing E290 image store. The wireless upload commands on the next page apply to the Wio and V4.</p>
+<p>Do not select a DFU ZIP, a merged ESP32 factory image, a bootloader or a SoftDevice. Verify the downloaded checksums and keep the previous application available for recovery.</p>
+<blockquote>
+<p>A RAK4631 can forward a 1 MB file. Its own current application space is 712,704 bytes. The sender accepts ESP32 images up to 0x330000 bytes, subject to the actual target slot and local storage.</p>
+</blockquote>
+<h2 id="wio-and-heltec-v4-operation">Wio and Heltec V4 operation</h2>
+<h3 id="load-an-image-over-the-local-wireless-link">Load an image over the local wireless link</h3>
+<p>Use the HSM build listed in section 16. Run the helper from the source root. Replace the address and local file. The short destination name is what appears on the display. Keep the companion in normal mode and close any other client using the same link.</p>
+<pre><code class="language-bash">python3 -m pip install bleak
+python3 tools/ota_companion_cli.py --ble AA:BB:CC:DD:EE:FF \
+  --upload ./repeater.bin --name ridge29.bin
+python3 tools/ota_companion_cli.py --ble AA:BB:CC:DD:EE:FF
+</code></pre>
+<p>Wio uses paired BLE with a negotiated payload of at least 176 bytes. It saves images to the root of local QSPI FAT. On a blank device only, use the sender's Format storage menu, then return to companion mode. Formatting erases existing images. Keep the volume mounted locally.</p>
+<pre><code class="language-bash">python3 tools/ota_companion_cli.py --tcp 192.168.1.45 \
+  --upload ./repeater.bin --name ridge29.bin
+python3 tools/ota_companion_cli.py --tcp 192.168.1.45
+</code></pre>
+<p>V4 uses the existing Wi-Fi configuration and TCP port 5000. Use only a trusted, isolated LAN. This connection is unencrypted. A new board needs a reachable Wi-Fi configuration before connecting. The V4 stores images under <code>/ota</code> on SPIFFS. Leave enough free PSRAM for the whole image. A 1 MB image is the intended size range.</p>
+<h3 id="check-local-storage">Check local storage</h3>
+<p>Use <code>ota files</code>, <code>ota file 1</code> and <code>ota image ridge29.bin</code>. The helper verifies the stored digest. Repeating the same upload resumes an active partial upload. Use <code>ota put status</code> or <code>ota put abort</code> if interrupted. Delete an obsolete image with <code>ota remove ridge29.bin</code>. The picker lists up to 32 files. Use simple names up to 25 characters on V4 or 48 on Wio, including <code>.bin</code>.</p>
+<h3 id="confirm-an-hsm-installation">Confirm an HSM installation</h3>
+<table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Wio Tracker L1 Pro</th>
+<th>Heltec V4 OLED</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Next file</td>
+<td>Tap down</td>
+<td>Tap USER</td>
+</tr>
+<tr>
+<td>Review image</td>
+<td>Press center briefly</td>
+<td>Hold USER for two seconds</td>
+</tr>
+<tr>
+<td>Install</td>
+<td>Hold center for two seconds</td>
+<td>Release, then hold USER again</td>
+</tr>
+<tr>
+<td>Back from review</td>
+<td>Tap down or left</td>
+<td>Tap USER</td>
+</tr>
+<tr>
+<td>Stop</td>
+<td>Hold down or left, or use <code>hsm cancel</code></td>
+<td>Use <code>hsm cancel</code> in picker or hold USER while running</td>
+</tr>
+<tr>
+<td>Dismiss result</td>
+<td>Tap down</td>
+<td>Tap USER</td>
+</tr>
+</tbody>
+</table>
+<p>Read the role, contact, key prefix, file, board ID and size. Check <code>hsm state</code> during radio activity. The screen pauses to protect timing. For a direct V4 update, use <code>ota help</code>, <code>ota sender</code>, <code>ota target N</code>, <code>ota select ridge29.bin</code> and <code>ota send</code>. Use <code>ota companion</code> before HSM. Wio retains its direct sender menu.</p>
+<h2 id="set-up-the-companion">Set up the companion</h2>
+<h3 id="contacts-and-access">Contacts and access</h3>
+<p>Save the destination and candidate repeaters as MeshCore contacts. Check their identities. Mark trusted automatic relay candidates as favorites or assign individual admin overrides. The common password alone does not enroll every discovered contact. A target does not need to be a favorite.</p>
+<p>Use the companion's local framed CLI. Commands in angle brackets require your own values. Do not type the brackets. Names are case sensitive. Quote names with spaces. A full 64-character hexadecimal public key resolves an ambiguous name.</p>
+<pre><code class="language-text">hsm admin default &lt;common-password&gt;
+hsm admin set &quot;North Peak&quot; &lt;override&gt;
+hsm admin set &quot;Valley Sensor&quot; &lt;target-password&gt;
+hsm admin list
+hsm freq 912,917,922
+</code></pre>
+<p>One common admin credential can cover the entire path including the target. Add only the overrides you need. Each password may contain up to 15 bytes. Use the example MHz values only where suitable for your radio and site.</p>
+<h3 id="select-the-channel-pool">Select the channel pool</h3>
+<table>
+<thead>
+<tr>
+<th>Local command</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>hsm freq 912</code></td>
+<td>Single center. Every route uses HSM-1.</td>
+</tr>
+<tr>
+<td><code>hsm freq 912,917,922</code></td>
+<td>HSM-3 with three or more relays. Shorter paths use HSM-1.</td>
+</tr>
+</tbody>
+</table>
+<p>Supply exactly one or three distinct centers, in MHz, without spaces around commas. The first center also carries direct LoRaOTA. Keep centers at least 500 kHz apart and at least 500 kHz from the normal mesh channel on every node. This build accepts 902.250 through 927.750 MHz. The compiled range is a software limit.</p>
+<h3 id="check-settings-after-restart">Check settings after restart</h3>
+<p>The companion saves the common credential, up to 24 overrides and the channel pool in ESP32 NVS or Wio internal LittleFS. Overrides follow public keys across renames. <code>hsm admin list 2</code> displays the second pair of overrides. It shows whether a credential is set without printing its value.</p>
+<blockquote>
+<p>Protect the companion and CLI history. This feature does not enable flash encryption. Use a trusted management connection. Do not include credentials in logs, release files or Git commits.</p>
+</blockquote>
+<h2 id="commission-remote-repeaters">Commission remote repeaters</h2>
+<p>Use the companion for remote setup. Every relay must already run HSM-capable repeater firmware and accept the companion's MeshCore admin login. A stock repeater cannot acquire HSM capabilities through a settings command.</p>
+<h3 id="inspect-a-site-over-meshcore">Inspect a site over MeshCore</h3>
+<p>Open the individual repeater's authenticated management CLI. Check its firmware and normal channel before changing settings.</p>
+<pre><code class="language-text">ver
+board
+get radio
+get hsm
+get hsm.freq page 1
+get hsm.limits
+</code></pre>
+<p>If HSM is enabled, the pool contains every requested center and the session limit is adequate, return to the companion and start the update. No provisioning command is needed.</p>
+<h3 id="configure-the-selected-path-from-the-sender">Configure the selected path from the sender</h3>
+<p>On the companion, set the admin credentials and pool first. For unconfigured relays use the following sequence. The HSM password is separate from the MeshCore admin password. Choose a new HSM password of 1 to 63 bytes.</p>
+<pre><code class="language-text">hsm provision &lt;new-HSM-password&gt;
+hsm route &quot;Valley Sensor&quot;
+hsm state
+hsm route page 1
+hsm loraota &quot;Valley Sensor&quot;
+</code></pre>
+<p>Queued provisioning allows discovery to query a site before its HSM pool is enabled. Preview alone writes nothing. After you confirm the BIN, the companion sets the HSM password, replaces the pool and enables HSM on each selected relay. These changes persist. Continuous mode leaves the saved session and hourly limits unchanged.</p>
+<h3 id="if-provisioning-stops-partway">If provisioning stops partway</h3>
+<p>A successful write on one relay can survive failure on a later relay. Inspect each site before trying again. The queued password remains in RAM until successful provisioning, <code>hsm clear</code> or restart. Reboot the companion to discard a pending request while retaining saved credentials.</p>
+<blockquote>
+<p>Use <code>hsm provision</code> only for intentional configuration changes. Ordinary updates on enabled sites negotiate temporary allowances automatically. No local connection to a remote repeater is required.</p>
+</blockquote>
+<h2 id="find-or-specify-the-path">Find or specify the path</h2>
+<h3 id="automatic-discovery">Automatic discovery</h3>
+<p>The companion probes for direct repeaters, logs in to eligible contacts, requests surveys and retrieves paged neighbor records. A saved MeshCore path can prioritize queries. It does not establish a valid HSM route.</p>
+<p>Intermediate repeater links must appear in both directions and be less than one hour old. The algorithm uses the weaker SNR and penalizes older observations. The search accepts up to 350 eligible candidates on ESP32 or 48 on Wio, with one to ten relays per path. Discovery estimates the route. Link training determines the speed.</p>
+<p>The final relay must hear a fresh direct response with the requested target role and full public key. A sensor can be the destination without being a repeater neighbor. Its response cannot create a forwarding hop.</p>
+<h3 id="check-the-neighbor-table">Check the neighbor table</h3>
+<p>The listed HSM repeaters build with <code>MAX_NEIGHBOURS=50</code>. Tracking is compiled in. On each relevant repeater, issue the following through its admin CLI. Allow time for replies before repeating <code>neighbors</code>.</p>
+<pre><code class="language-text">neighbors
+discover.neighbors
+neighbors
+</code></pre>
+<p>The short list shows the key prefix, seconds since last heard and SNR in quarter-dB units. Divide the last number by four. For example, 32 means +8 dB. A relayed advert alone cannot establish a direct neighbor. Check both ends of a missing link.</p>
+<h3 id="enter-a-manual-path">Enter a manual path</h3>
+<p>Use the companion CLI. List relays in RF order, starting with the one directly reachable from the companion. Keep the destination separate.</p>
+<pre><code class="language-text">hsm route clear
+hsm hop Ridge1
+hsm hop &quot;North Peak&quot;
+hsm hop &quot;RAK4631 West&quot;
+hsm route &quot;Valley Sensor&quot;
+hsm route page 1
+hsm route page 2
+hsm loraota &quot;Valley Sensor&quot;
+</code></pre>
+<p>The first hop selects manual routing. Manual preview resolves contacts without testing reachability. Avoid loops. Each hop must be a distinct repeater. Use <code>hsm route clear</code> to restore automatic routing while retaining credentials and the frequency pool.</p>
+<h2 id="operate-and-monitor-an-update">Operate and monitor an update</h2>
+<h3 id="read-the-preview">Read the preview</h3>
+<p>A page contains up to two nodes. This illustrative second page of a three-relay path ends at a sensor. The values are observations in dB.</p>
+<pre><code class="language-text">Auto HSM-3 2/2
+3 RAK4631 West +8.00dB
+4 OTA Valley Sensor +7.25dB
+</code></pre>
+<p>Automatic preview can take at least 15 seconds for the first listen plus 15 seconds for each reachable candidate, in addition to login and paging. A missing management reply can add 45 seconds. Use <code>hsm state</code> while waiting. Automatic update repeats discovery after preview.</p>
+<h3 id="use-the-e290-controls">Use the E290 controls</h3>
+<table>
+<thead>
+<tr>
+<th>Screen</th>
+<th>USER on the left</th>
+<th>BOOT on the right</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Files</td>
+<td>Tap to open and inspect</td>
+<td>Tap for next file</td>
+</tr>
+<tr>
+<td>Confirmation</td>
+<td>Hold to start update</td>
+<td>Tap to return to files</td>
+</tr>
+<tr>
+<td>Discovery or transfer</td>
+<td>Watch progress</td>
+<td>Hold to cancel</td>
+</tr>
+<tr>
+<td>Result</td>
+<td>Tap to dismiss</td>
+<td>A short press also dismisses</td>
+</tr>
+</tbody>
+</table>
+<p>Check the target name, role, key prefix, hop count, file, board ID and byte count. Keep the sender powered and reachable. Leave the legacy direct sender screen before using HSM. The HSM picker operates in companion mode.</p>
+<h3 id="understand-the-stages">Understand the stages</h3>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>What the companion is doing</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Discover</td>
+<td>Probing, logging in and comparing candidate paths.</td>
+</tr>
+<tr>
+<td>Select file</td>
+<td>Waiting for the local image and physical confirmation.</td>
+</tr>
+<tr>
+<td>Budget or setup</td>
+<td>Negotiating leases, staging the image, checking the digest and setting up the path.</td>
+</tr>
+<tr>
+<td>LoRaOTA</td>
+<td>Arming the target and giving the captured session to the last relay.</td>
+</tr>
+<tr>
+<td>Transfer</td>
+<td>Training, forwarding and receiving target acknowledgments.</td>
+</tr>
+<tr>
+<td>Verify</td>
+<td>Confirming completion and release along the path.</td>
+</tr>
+</tbody>
+</table>
+<p><code>hsm state</code> reports the current target, stage, relay count, node and byte progress when available. The panel can pause during radio activity. A growing renewal count in <code>hsm continuous</code> is normal on long uploads.</p>
+<blockquote>
+<p>Success requires the final receiver acknowledgment and path release. Verify the running version after reboot. A progress counter at 100% alone does not confirm the installed version.</p>
+</blockquote>
+<h2 id="continuous-mode-and-site-limits">Continuous mode and site limits</h2>
+<h3 id="how-a-grant-works">How a grant works</h3>
+<p>The companion requests up to 180 seconds by default. The sender and each relay check their budget and cooldown. Each relay can shorten its offer to its saved <code>hsm.maxsession</code>. For example, offers of 180, 120 and 180 seconds yield one 120-second grant across all three relays.</p>
+<p>A temporary allowance gives that authenticated image transfer a ceiling of 3,600 seconds per hour, even if the ordinary hourly settings are lower. An offer does not book airtime. The prepared plan is tied to the initiating admin. A scheduled grant is charged in full. The rolling charge remains after release, so later requests can still wait.</p>
+<table>
+<thead>
+<tr>
+<th>Example output field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Continuous on</code></td>
+<td>The companion uses a single image session.</td>
+</tr>
+<tr>
+<td><code>lease 180 s</code></td>
+<td>Configured upper bound for a grant.</td>
+</tr>
+<tr>
+<td><code>grant 120 s</code></td>
+<td>Duration agreed on the current or most recent attempt.</td>
+</tr>
+<tr>
+<td><code>renewals 17</code></td>
+<td>Extensions booked by the local sender for the transfer.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="renewal-and-shutdown">Renewal and shutdown</h3>
+<p>During the final 20 seconds of a grant, each node checks for committed target progress since the prior grant. Progress must be at most three scheduling periods old. Queued bytes and HSM retransmissions do not count. A healthy path renews without a fresh login or retraining.</p>
+<p>A lost controller, expired lease, stalled path or cancellation ends the transfer. Remote nodes release when they detect the failure or their lease expires. A plan that never launches expires after 30 minutes. Reboot clears temporary state.</p>
+<h3 id="when-to-use-segmented-transfers">When to use segmented transfers</h3>
+<p>Use <code>hsm continuous off</code> for an older streaming route or to test segmented behavior. <code>hsm continuous on</code> restores continuous mode. The switch is in RAM and resets to on at startup. The companion never silently downgrades an incompatible path.</p>
+<p>Segmented defaults are 180 seconds and 8,192 bytes per reservation. Nonfinal segments round down to whole 224-byte blocks. Budget and cooldown waits can dominate a large update. Set <code>hsm limits 180 8192</code> to restore those values. In continuous mode only the lease value applies.</p>
+<blockquote>
+<p>The temporary exception affects hourly limits. It leaves the radio health checks, allowed channels, mesh service floor and individual lease cap in force.</p>
+</blockquote>
+<h2 id="cancel-recover-and-retry">Cancel, recover and retry</h2>
+<h3 id="stop-an-active-job">Stop an active job</h3>
+<p>Hold BOOT or issue <code>hsm cancel</code> on the companion. A remote repeater can be off the mesh channel during a data window. Allow the nodes to detect the missing controller, restore their radios and return to normal mesh operation. Cancellation cannot undo bytes already written.</p>
+<h3 id="decide-whether-another-transfer-is-needed">Decide whether another transfer is needed</h3>
+<table>
+<thead>
+<tr>
+<th>Observation</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Complete or uncertain final acknowledgment</td>
+<td>Reconnect to the target. Check <code>ver</code> before trying another installation.</td>
+</tr>
+<tr>
+<td>Setup failed before target login</td>
+<td>Correct the reported relay or configuration. Start a normal update.</td>
+</tr>
+<tr>
+<td>Target is back on MeshCore</td>
+<td>Start a new <code>hsm loraota</code> command for the same contact.</td>
+</tr>
+<tr>
+<td>Target remains in the captured LoRaOTA session</td>
+<td>Keep the companion powered. Dismiss the result, then use the retry command below.</td>
+</tr>
+<tr>
+<td>No response on either channel</td>
+<td>Check power, route, frequency and recovery state. Do not assume the old image booted.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="reuse-a-captured-session">Reuse a captured session</h3>
+<pre><code class="language-text">hsm loraota retry &quot;Valley Sensor&quot;
+</code></pre>
+<p>Select the identical application BIN and confirm again. The companion reuses the stored route and target session without another discovery or target login. Keep the original first frequency. The retry starts at byte zero. It is not a resume from the displayed byte count.</p>
+<p>The captured session is held only in companion RAM. Success, <code>hsm clear</code> or reboot erases it. A paused last-hop segmented session expires after three hours. The destination can have its own shorter timeout or recovery behavior. Do not wait unnecessarily.</p>
+<h3 id="if-a-relay-becomes-unreachable">If a relay becomes unreachable</h3>
+<p>On an automatic route without queued provisioning the companion can try one alternate during setup. After arming, an alternate requires the same target session and frequency, with no HSM image data transmitted. Once data starts, the route stays fixed. Manual paths have no automatic alternate.</p>
+<blockquote>
+<p>Preserve the first error, target identity, chosen BIN, version and last acknowledged offset. Do not include passwords or the LoRaOTA session key in a support report.</p>
+</blockquote>
+<h2 id="troubleshooting-by-symptom">Troubleshooting by symptom</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Check or action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ERR return to companion mode</code></td>
+<td>Exit the direct sender or wait for its mode transition. Use the companion CLI over BLE or Wi-Fi.</td>
+</tr>
+<tr>
+<td><code>ERR set hsm freq first</code></td>
+<td>Save one or three centers with <code>hsm freq</code>. Check channel spacing.</td>
+</tr>
+<tr>
+<td>Unknown or ambiguous name</td>
+<td>Check case and quotes. Save the contact or use its full 64-digit public key.</td>
+</tr>
+<tr>
+<td>No eligible relays</td>
+<td>Check favorites and overrides. Wio accepts 48 eligible relays. Narrow the list or specify hops manually.</td>
+</tr>
+<tr>
+<td>No eligible HSM path</td>
+<td>Check reciprocal neighbors, fresh direct target response, HSM enablement, admin access and pool membership. Try a known manual path.</td>
+</tr>
+<tr>
+<td>Waiting at budget</td>
+<td>Read <code>get hsm.limits</code> on the affected site. A cooldown or a previous charge can delay the next attempt.</td>
+</tr>
+<tr>
+<td>Temporary allowance rejected</td>
+<td>Check every relay version and admin login. A maximum lease below 60 seconds cannot be used. Upgrade older relays or explicitly use segmented mode.</td>
+</tr>
+<tr>
+<td><code>No local BIN files</code></td>
+<td>Check that the companion has local access to the image store, valid filenames and a regular BIN in its root.</td>
+</tr>
+<tr>
+<td><code>Selected BIN changed</code></td>
+<td>Reselect a verified file. The image changed between inspection and staging.</td>
+</tr>
+<tr>
+<td><code>ERR busy</code> or low battery</td>
+<td>Allow competing jobs to finish. Check the relay power supply and radio health.</td>
+</tr>
+<tr>
+<td>Transfer stops after training</td>
+<td>Confirm direct RF reachability of the target, matching board and first frequency. Consider a longer initial grant for a long path.</td>
+</tr>
+<tr>
+<td><code>Incomplete release</code></td>
+<td>Query the last relay with <code>hsm ota</code> and check the target's running version before retrying.</td>
+</tr>
+<tr>
+<td><code>ERR no matching HSM session</code></td>
+<td>Check the target identity and first center. If the target is on MeshCore, start a new job.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="isolate-a-weak-link">Isolate a weak link</h3>
+<p>Preview the path and query each end of the suspect link. If no recent reciprocal observation exists, refresh discovery. Compare an alternate manual route before committing an image. A noise survey measures one receiver at one location. Good readings there do not prove the reverse link.</p>
+<blockquote>
+<p>A step number in an error is an internal controller state. Use the node number and accompanying error text to identify the failed operation.</p>
+</blockquote>
+<h2 id="companion-command-reference">Companion command reference</h2>
+<p>All four HSM controllers accept these commands. Replace bracketed values. Square brackets mark optional arguments. Run one command at a time. Wait for idle before changing settings.</p>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Effect and persistence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>hsm admin default [password]</code></td>
+<td>Save the common password. Omit it to use admin ACL login by default.</td>
+</tr>
+<tr>
+<td><code>hsm admin set &lt;name&gt; [password]</code></td>
+<td>Save a keyed override. Omit the password to require ACL login for this node.</td>
+</tr>
+<tr>
+<td><code>hsm admin remove &lt;name&gt;</code></td>
+<td>Delete that override and restore default handling.</td>
+</tr>
+<tr>
+<td><code>hsm admin list [page]</code></td>
+<td>Show the default status and two overrides per page.</td>
+</tr>
+<tr>
+<td><code>hsm freq &lt;MHz-list&gt;</code></td>
+<td>Save one or three comma-separated centers.</td>
+</tr>
+<tr>
+<td><code>hsm route &lt;target&gt;</code></td>
+<td>Preview the path without arming the target.</td>
+</tr>
+<tr>
+<td><code>hsm route page &lt;n&gt;</code></td>
+<td>Inspect up to two nodes on a completed route. Pages start at 1.</td>
+</tr>
+<tr>
+<td><code>hsm hop &lt;repeater&gt;</code></td>
+<td>Append one named manual relay in RAM. Credentials are separate.</td>
+</tr>
+<tr>
+<td><code>hsm route clear</code></td>
+<td>Remove the manual path and return to automatic routing.</td>
+</tr>
+<tr>
+<td><code>hsm loraota &lt;target&gt;</code></td>
+<td>Start a new application update. Confirm on the companion.</td>
+</tr>
+<tr>
+<td><code>hsm loraota retry &lt;target&gt;</code></td>
+<td>Reuse a captured target session and route with the same BIN.</td>
+</tr>
+<tr>
+<td><code>hsm continuous [on or off]</code></td>
+<td>Query the current mode or select a mode in RAM. Enter either <code>on</code> or <code>off</code>.</td>
+</tr>
+<tr>
+<td><code>hsm limits &lt;seconds&gt; &lt;bytes&gt;</code></td>
+<td>Request 60 to 3,600 seconds. Set segmented part size from 224 to 3,342,336 bytes.</td>
+</tr>
+<tr>
+<td><code>hsm allowance &lt;seconds&gt;</code></td>
+<td>Segmented budget. Must cover one lease, up to 3,600 seconds.</td>
+</tr>
+<tr>
+<td><code>hsm provision &lt;password&gt;</code></td>
+<td>Queue persistent relay configuration for a confirmed job.</td>
+</tr>
+<tr>
+<td><code>hsm state</code></td>
+<td>Read progress, route status or result.</td>
+</tr>
+<tr>
+<td><code>hsm cancel</code></td>
+<td>Stop a pending or active job.</td>
+</tr>
+<tr>
+<td><code>hsm clear</code></td>
+<td>Clear saved companion HSM settings, manual route, queued provisioning and retry data.</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><code>hsm clear</code> leaves remote settings and legacy direct sessions intact. With segmented mode, combining <code>hsm provision</code> and <code>hsm allowance</code> also writes the lease and both hourly limits to the selected relays. The retired <code>hsm send</code> command has no target-selection function.</p>
+</blockquote>
+<h2 id="repeater-command-reference">Repeater command reference</h2>
+<p>Send these commands from an authenticated MeshCore admin session to the individual relay. Read settings before changing them. Most changes require the relay to be idle.</p>
+<table>
+<thead>
+<tr>
+<th>Command or example</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ver</code> and <code>board</code></td>
+<td>Verify application version and hardware.</td>
+</tr>
+<tr>
+<td><code>get hsm</code></td>
+<td>Read enablement, pool size, revision, flags and service floors. During a transfer this may show live state.</td>
+</tr>
+<tr>
+<td><code>get hsm.freq page 1</code></td>
+<td>Read the ordered pool. Use later pages as needed.</td>
+</tr>
+<tr>
+<td><code>get hsm.limits</code></td>
+<td>Read session, hourly, login and cooldown settings in seconds.</td>
+</tr>
+<tr>
+<td><code>neighbors</code></td>
+<td>Show a compact list of recent direct neighbors.</td>
+</tr>
+<tr>
+<td><code>discover.neighbors</code></td>
+<td>Send a discovery request without options.</td>
+</tr>
+<tr>
+<td><code>hsm state</code> and <code>hsm stats</code></td>
+<td>Inspect the relay session, progress, queue, link levels, retries and signal measurements.</td>
+</tr>
+<tr>
+<td><code>hsm ota</code></td>
+<td>On the last relay, inspect direct OTA progress and retries.</td>
+</tr>
+<tr>
+<td><code>set hsm.password &lt;value&gt;</code></td>
+<td>Store a password verifier before enabling participation. Use a separate site secret.</td>
+</tr>
+<tr>
+<td><code>set hsm.freq 912,917,922</code></td>
+<td>Replace the local pool of up to 51 centers. <code>clear</code> empties it.</td>
+</tr>
+<tr>
+<td><code>set hsm.freq1 912</code></td>
+<td>Set fixed entries 1 through 3 in order. <code>set hsm.freq+ 924</code> appends one center.</td>
+</tr>
+<tr>
+<td><code>set hsm.enable on</code></td>
+<td>Enable HSM. Use <code>off</code> to disable participation and keep the pool.</td>
+</tr>
+<tr>
+<td><code>set hsm.maxsession 180</code></td>
+<td>Per-grant maximum. Site limits accept 1 to 3,600 seconds.</td>
+</tr>
+<tr>
+<td><code>set hsm.maxhour 600</code></td>
+<td>Default ordinary hourly ceiling in seconds.</td>
+</tr>
+<tr>
+<td><code>set hsm.maxuser 300</code></td>
+<td>Default ordinary per-user ceiling. Temporary operation is described under site limits.</td>
+</tr>
+<tr>
+<td><code>set hsm.cooldown 60</code></td>
+<td>Delay between reservations. Range 0 to 86,400 seconds.</td>
+</tr>
+<tr>
+<td><code>set hsm.critical on</code></td>
+<td>Apply the higher of the normal and critical service floors.</td>
+</tr>
+<tr>
+<td><code>set hsm.service.min 1</code></td>
+<td>Minimum mesh seconds per period, 1 to 5. <code>set hsm.critical.min 3</code> sets the critical floor.</td>
+</tr>
+</tbody>
+</table>
+<p>The stored <code>hsm.auto</code> and <code>hsm.gfsk</code> flags do not select automatic paths or activate GFSK in the live HSMv1 transfer. The companion chooses the route. The repeater also stores <code>hsm.login.timeout</code> separately from the transfer lease.</p>
+<h2 id="survey-the-radio-channels">Survey the radio channels</h2>
+<h3 id="take-a-manual-snapshot">Take a manual snapshot</h3>
+<p>Use an idle HSM repeater's remote admin CLI. These commands illustrate a single-center survey. Wait for completion before reading results.</p>
+<pre><code class="language-text">get radio
+scan noise 912 912 1
+get noise.status
+get noise manual 912
+get radio
+</code></pre>
+<p>For a wider survey use <code>scan noise 902.5 927.5 0.5</code>. Arguments are first center, last center and step in MHz. Both ends are included. The step must divide the range exactly, with at most 51 centers. Read <code>get noise</code> and <code>get noise page 2</code> for ranked results.</p>
+<p>The radio temporarily leaves the normal mesh channel. A 51-center snapshot takes at least 5.1 seconds plus settling and retuning. The remote reply is sent first. <code>scan noise cancel</code> can only work when the receiver can hear the command. Verify normal communication afterward.</p>
+<h3 id="collect-background-observations">Collect background observations</h3>
+<pre><code class="language-text">set noise.range 902.5 927.5 0.5
+set noise.background on
+get noise.status
+get noise background page 1
+get noise background 912
+set noise.background off
+set noise.range clear
+</code></pre>
+<p>Background surveys default to off. An empty range uses the HSM pool. The scanner visits one center about every 9 to 11 seconds when conditions allow. A full grid needs about 34 minutes for four visits per center without interruptions. Low power, traffic or a reservation can postpone sampling.</p>
+<h3 id="interpret-the-measurements">Interpret the measurements</h3>
+<table>
+<thead>
+<tr>
+<th>Reading</th>
+<th>How to use it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P10, P50, P95</td>
+<td>Low, median and high noise levels in dBm. Compare P95 at both ends of the link.</td>
+</tr>
+<tr>
+<td>Busy</td>
+<td>Fraction above P10 plus 6 dB. Lower is preferable for similar noise floors.</td>
+</tr>
+<tr>
+<td>Age and samples</td>
+<td>Check sample depth and freshness. Data older than 30 minutes is stale and expires after two hours.</td>
+</tr>
+<tr>
+<td>RX-only</td>
+<td>A surveyed center outside the configured transfer pool.</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>A scan never updates the transfer pool. Compare measurements at relevant relays before changing centers. Keep the normal MeshCore channel clear of the HSM pool.</p>
+</blockquote>
+<h2 id="how-the-data-moves">How the data moves</h2>
+<h3 id="one-image-two-radio-exchanges">One image, two radio exchanges</h3>
+<p>The ESP32 controllers stage the image in PSRAM. Wio reads large images from QSPI through an 8 KiB buffer. Each companion inspects the image and rechecks the continuous transfer SHA-256 before arming the destination. An allocation or read failure stops setup. Management exchanges use the normal MeshCore network.</p>
+<p>The controller distributes per-link session material, then invokes <code>start loraota &lt;MHz&gt; 600</code> on the target. The last relay receives the captured target session. The 600-second receiver request is separate from the HSM lease. Do not issue a second manual start during this process.</p>
+<p>HSM moves 200-byte payloads through the chain. The last relay reassembles a byte stream and supplies 224-byte LoRaOTA blocks with a shorter final block if needed. The target uses its existing receiver. The last relay withholds the final block until the required digest checks succeed.</p>
+<h3 id="buffering-and-flow-control">Buffering and flow control</h3>
+<table>
+<thead>
+<tr>
+<th>Resource</th>
+<th>RAK4631</th>
+<th>E290 and E290 2W</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Forwarding payload</td>
+<td>48 slots, 9,600 bytes</td>
+<td>80 slots, 16,000 bytes</td>
+</tr>
+<tr>
+<td>Last-relay ring</td>
+<td>16 KiB SRAM</td>
+<td>64 KiB PSRAM, 8 KiB fallback</td>
+</tr>
+<tr>
+<td>Outstanding frames</td>
+<td>Up to eight per link</td>
+<td>Up to eight per link</td>
+</tr>
+</tbody>
+</table>
+<p>The last relay advertises available space. Only target-acknowledged bytes free space in its ring. Slower downstream links reduce upstream intake. A relay never needs the complete firmware file.</p>
+<h3 id="timing-and-adaptation">Timing and adaptation</h3>
+<p>The scheduler uses ten-second periods. It reserves normal mesh service, then coordinates control, training, forwarding and a separate interval for direct OTA. Training can span multiple periods. Each data period requests 350 ms plus 50 ms per queued 224-byte block for direct OTA, capped at 3.15 seconds and reduced when needed to preserve service.</p>
+<p>The live LoRa profiles are SF7/250, SF6/250, SF5/250 and SF5/500, with bandwidths in kHz. The existing adaptive algorithm uses fast start, five retry events to trigger a downshift and 20 clean DATA acknowledgments for a later LoRa upshift. Each link adapts independently.</p>
+<blockquote>
+<p>A faster final radio link cannot create data that the upstream chain has yet to deliver. Larger buffers absorb bursts. They do not eliminate airtime limits.</p>
+</blockquote>
+<h2 id="plan-transfer-time">Plan transfer time</h2>
+<p>These estimates use a 1,000,000-byte image and include simulated discovery, setup, training, streaming and release. They are useful for scheduling a bench test. They are not field measurements.</p>
+<table>
+<thead>
+<tr>
+<th>HSM relays</th>
+<th>One center</th>
+<th>Three centers configured</th>
+<th>Added DATA loss</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>19 min</td>
+<td>19 min</td>
+<td>19 min</td>
+</tr>
+<tr>
+<td>2</td>
+<td>34 min</td>
+<td>34 min</td>
+<td>35 min</td>
+</tr>
+<tr>
+<td>3</td>
+<td>50 min</td>
+<td>36 min</td>
+<td>37 min</td>
+</tr>
+<tr>
+<td>5</td>
+<td>91 min</td>
+<td>41 min</td>
+<td>53 to 61 min</td>
+</tr>
+<tr>
+<td>10</td>
+<td>259 min</td>
+<td>112 min</td>
+<td>125 to 129 min</td>
+</tr>
+</tbody>
+</table>
+<p>The target is one further direct link. At one or two relays the companion selects HSM-1 even if three centers are configured. The added-loss runs use the preferred mode and drop every hundredth HSM DATA transmission across the chain. The range reflects different relay buffer configurations.</p>
+<h3 id="what-affects-the-estimate">What affects the estimate</h3>
+<p>The model assumes one chain of eligible relays, a light mesh with a one-second service floor, successful fast training and one lost direct DATA acknowledgment. It simulates radio timing, management replies, target flash and clocks. It excludes manual file selection, field provisioning delays and reboot time.</p>
+<p>Additional candidates increase discovery time. Lost control traffic can abort a session. A retry from zero can consume nearly another full transfer. Stronger service guarantees for ordinary mesh traffic leave less time for firmware.</p>
+<p>The ten-relay temporary-allowance simulation took about 112 minutes and used 35 renewals. These renewals kept one target session open. A separate file-backed test moved a 1,306,896-byte application over ten relays in about 145 simulated minutes with 46 renewals. It did not measure physical flash latency.</p>
+<h3 id="plan-the-first-site-trial">Plan the first site trial</h3>
+<p>Start with a known target, one healthy relay and an independently recoverable device. Record the application size, frequencies, route, time to first byte, duration, renewals and final version. Repeat with three relays before attempting a long path. Check ordinary mesh traffic during transfer and again after radio restoration.</p>
+<blockquote>
+<p>At five relays the simulated three-center route saved roughly 50 minutes over one center. Choose the path using actual link quality and channel conditions. A weak extra center can erase that advantage.</p>
+</blockquote>
+<h2 id="build-and-verify-the-firmware">Build and verify the firmware</h2>
+<h3 id="release-identifiers">Release identifiers</h3>
+<table>
+<thead>
+<tr>
+<th>Device</th>
+<th>Expected output from <code>ver</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>HSM repeater</td>
+<td><code>v1.19.0-HSMv1-v2.9</code></td>
+</tr>
+<tr>
+<td>HSM companion</td>
+<td><code>v1.19.0-hsm-v3.8</code></td>
+</tr>
+</tbody>
+</table>
+<p>The HSM version strings live in <code>hsm/platformio.ini</code>. The Makefile derives HSM filenames from the same values. The ordinary LoRaOTA, sensor and bootloader versions are separate.</p>
+<h3 id="build-targets">Build targets</h3>
+<pre><code class="language-bash">make hsm-repeater
+make hsm-companion
+make install-hsm
+</code></pre>
+<p>Use <code>make hsm</code> to build both groups. The default PlatformIO executable is <code>~/.venvs/meshcore/bin/pio</code>. Override <code>PIO</code> when needed. Installation copies named outputs into <code>../../firmware</code> by default. It does not flash a device or publish a release.</p>
+<table>
+<thead>
+<tr>
+<th>PlatformIO environment</th>
+<th>Output and role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>RAK_4631_hsm_repeater</code></td>
+<td>DFU ZIP and extracted application BIN. Relay.</td>
+</tr>
+<tr>
+<td><code>Heltec_E290_hsm_repeater</code></td>
+<td>BIN. Standard E290 relay.</td>
+</tr>
+<tr>
+<td><code>Heltec_E290_2W_hsm_repeater</code></td>
+<td>BIN. E290 2W relay.</td>
+</tr>
+<tr>
+<td><code>Heltec_E290_hsm_companion_ble_wifi_ota</code></td>
+<td>BIN. Full HSM OTA controller.</td>
+</tr>
+<tr>
+<td><code>Heltec_E290_2W_hsm_companion_ble_wifi_ota</code></td>
+<td>BIN. Full HSM OTA controller.</td>
+</tr>
+<tr>
+<td><code>heltec_v4_hsm_companion_radio_wifi</code></td>
+<td>BIN. Full HSM OTA controller over Wi-Fi.</td>
+</tr>
+<tr>
+<td><code>WioTrackerL1Pro_hsm_companion_ble_ota</code></td>
+<td>ZIP. Full HSM OTA controller over BLE.</td>
+</tr>
+<tr>
+<td><code>LilyGo_T-Echo_Card_hsm_companion_ble_ota</code></td>
+<td>ZIP. No HSM OTA controller.</td>
+</tr>
+<tr>
+<td><code>ThinkNode_M1_hsm_companion_ble_ota</code></td>
+<td>ZIP. No HSM OTA controller.</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>Use <code>make release-build-hsm</code> for the HSM release. It selects nine environments producing ten firmware assets. The plain <code>release-build</code> and <code>release-build-companion</code> targets include legacy configurations.</p>
+</blockquote>
+<h2 id="validation-and-release-checklist">Validation and release checklist</h2>
+<h3 id="reproduce-the-checks">Reproduce the checks</h3>
+<p>Run from the source root. The board simulation uses the rweather Crypto 0.4.0 library. If PlatformIO stores it elsewhere, set <code>BOARD_CRYPTO</code> to its absolute directory. Use a C++11 compiler, Make, Python 3 and the OpenSSL development library.</p>
+<pre><code class="language-bash">make -C hsm/tests check
+make -C hsm/tests board-check
+HSM_BENCH_HOPS=5 hsm/tests/board-test
+HSM_BENCH_HOPS=5 HSM_LOSS_EVERY=100 hsm/tests/board-test
+HSM_BENCH_HOPS=5 HSM_BENCH_SINGLE_FREQ=1 hsm/tests/board-test
+make -C hsm/tests file-check
+python3 -B tests/firmware_release/test_release.py
+</code></pre>
+<p>Set <code>HSM_TEST_BIN</code> to an absolute E290 application BIN path to exercise a real image. Set <code>HSM_NO_PSRAM=1</code> to exercise the last relay's fallback. The file-check target tests TCP framing and rebuilds the simulator for a flash-backed sender. Simulated radios, time and storage replace hardware. A green result validates software behavior under those assumptions.</p>
+<h3 id="acceptance-checks-for-physical-radios">Acceptance checks for physical radios</h3>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Evidence to record</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Baseline</td>
+<td>Hardware, versions, image digest, battery level, normal mesh channel and login.</td>
+</tr>
+<tr>
+<td>One relay</td>
+<td>Matching target and BIN, positive acknowledgment, successful reboot and fresh <code>ver</code>.</td>
+</tr>
+<tr>
+<td>Temporary policy</td>
+<td>Compare <code>get hsm.limits</code> before and after a job. Check that ordinary traffic resumes.</td>
+</tr>
+<tr>
+<td>Multiple relays</td>
+<td>Preview both directions, verify the OTA endpoint, watch grant renewals and time the installation.</td>
+</tr>
+<tr>
+<td>Interruption</td>
+<td>On a recoverable bench target, cancel and check radio restoration. Test recovery before unattended deployment.</td>
+</tr>
+<tr>
+<td>Legacy regression</td>
+<td>Confirm a direct LoRaOTA update and a segmented HSM transfer still work.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="publish-the-matching-source">Publish the matching source</h3>
+<p>Commit the manual and tracked notes before building. Stage the HSM-only release from a clean checkout, verify the ten firmware files and checksums, then tag the exact build commit. The release helper uploads a draft, downloads and verifies the assets and makes the release public.</p>
+<blockquote>
+<p>Release tag <code>meshcore-v1.19-hsm-2.9</code>. Retain the requested status <strong>HSM v1 , untested.</strong> until physical testing is recorded. Never move a published tag to a different build.</p>
+</blockquote>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["content.action.edit", "content.code.copy", "search.highlight", "search.suggest"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>
