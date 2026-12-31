@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-#ifdef MESHCORE_NRF_CLI_OTA
+#if defined(MESHCORE_NRF_CLI_OTA) || defined(HSM_V4_OTA)
 #include "../lora_ota/App.h"
 #include "../lora_ota/Sessions.h"
 #include "../lora_ota/SessionCache.h"
@@ -7,9 +7,14 @@
 #include "../lora_ota/SessionToken.h"
 #include <helpers/CompanionNodePrefs.h>
 #include "../DataStore.h"
+#ifdef HSM_V4_OTA
+#include <target.h>
+#include "../lora_ota/Compact.h"
+#else
 #include "Storage.h"
 #include "Settings.h"
 #include <Adafruit_nRFCrypto.h>
+#endif
 #include <target.h>
 #include <math.h>
 #include <stdio.h>
@@ -27,7 +32,11 @@ namespace companion_ota {
 using namespace lora_sender;
 static NodePrefs* prefs=nullptr;
 static void (*restore_ui)()=nullptr;
+#ifdef HSM_V4_OTA
+static Preferences nv;
+#else
 static CliSettings nv;
+#endif
 static Storage storage;
 static FileImage image;
 static bool fsk_enabled=false,nv_ready=false,enabled=false,enter_pending=false,leave_pending=false,dirty=true;
@@ -49,11 +58,18 @@ static char notice[96]="",selected_file[49]="";
 enum class Screen {Home,Confirm,Sending,Result};
 static Screen screen=Screen::Home;
 static bool upload_active=false;
+#ifndef HSM_V4_OTA
 static OTAFile upload_file{QSPIFlash};
 static uint32_t upload_size=0,upload_offset=0;
 static uint8_t upload_sha[32];
 static char upload_name[49]="";
+#endif
 
+#ifdef HSM_V4_OTA
+static constexpr int senderPower=LORA_TX_POWER;
+#else
+static constexpr int senderPower=22;
+#endif
 class SharedRadio: public Transport {
   float last_rssi = 0, noise_samples[16]{};
   bool ready=false, have_rssi=false, fsk_mode=false;
@@ -67,7 +83,7 @@ public:
     radio.setRfSwitchPins(SX126X_RXEN,SX126X_TXEN);
 #endif
     uint8_t sync[]={0x4d,0x43,0x4f,0x54};
-    if(radio.beginFSK(tuned_hz/1000000.0f,300.0f,75.0f,467.0f,22,256,SX126X_DIO3_TCXO_VOLTAGE,false)!=0||
+    if(radio.beginFSK(tuned_hz/1000000.0f,300.0f,75.0f,467.0f,senderPower,256,SX126X_DIO3_TCXO_VOLTAGE,false)!=0||
        radio.setDio2AsRfSwitch(true)!=0||radio.setCurrentLimit(140)!=0||
        radio.setDataShaping(RADIOLIB_SHAPING_0_5)!=0||radio.setSyncWord(sync,4)!=0||
        radio.variablePacketLengthMode(255)!=0||radio.setCRC(2,0xffff,0x1021,false)!=0||
@@ -110,7 +126,7 @@ public:
     tuned_hz=hz;fsk_mode=false;
     ready=have_rssi=false;noise_count=noise_next=0;
     radio.clearDio1Action();
-    if(radio.begin(hz/1000000.0f,250,7,5,0x12,22,12,SX126X_DIO3_TCXO_VOLTAGE,false)!=RADIOLIB_ERR_NONE)return false;
+    if(radio.begin(hz/1000000.0f,250,7,5,0x12,senderPower,12,SX126X_DIO3_TCXO_VOLTAGE,false)!=RADIOLIB_ERR_NONE)return false;
 #if defined(SX126X_RXEN) && defined(SX126X_TXEN)
     radio.setRfSwitchPins(SX126X_RXEN,SX126X_TXEN);
 #endif
@@ -120,13 +136,32 @@ public:
     rx_started=noise_at=millis();return ready;
   }
   bool send(const uint8_t* p,size_t n) override {
-    if(radio.standby()!=0||radio.startTransmit(p,n)!=0)return false;
+    if(radio.standby()!=0)return false;
+#ifdef HSM_V4_OTA
+    board.onBeforeTransmit();
+#endif
+    if(radio.startTransmit(p,n)!=0){
+#ifdef HSM_V4_OTA
+      board.onAfterTransmit();
+#endif
+      return false;
+    }
     uint32_t start=millis();
     while(!digitalRead(P_LORA_DIO_1)) {
-      if(uint32_t(millis()-start)>1000){radio.finishTransmit();return false;}
+      if(uint32_t(millis()-start)>1000){
+        radio.finishTransmit();
+#ifdef HSM_V4_OTA
+        board.onAfterTransmit();
+#endif
+        return false;
+      }
       delayMicroseconds(20);
     }
-    ready=radio.finishTransmit()==0&&radio.SX1262::startReceive()==0;
+    ready=radio.finishTransmit()==0;
+#ifdef HSM_V4_OTA
+    board.onAfterTransmit();
+#endif
+    ready=ready&&radio.SX1262::startReceive()==0;
     rx_started=millis();return ready;
   }
   int receive(uint8_t* p,size_t capacity) override {
@@ -210,7 +245,11 @@ void receivedReply(const uint8_t peer[32],const char* name,const char* text) {
     message(text);
   } else message(saved?"OTA session captured and saved":"Session captured; settings save failed");
 }
+#ifdef HSM_V4_OTA
+#include "../lora_ota/Compact.inc"
+#else
 #include "Upload.inc"
+#endif
 static void cancelSend(){
   if(sender.active()){sender.cancel();transfer_clock.stop(transferNowMs());screen=Screen::Result;dirty=true;}
   image.close();if(screen==Screen::Confirm)screen=Screen::Home;
@@ -230,7 +269,13 @@ static void paint(){
   m1Paint();
 #else
   display.turnOn();display.startFrame();display.setTextSize(1);display.setColor(UIColor::primary_txt);
+#ifdef HSM_V4_OTA
+  const char* control="Wi-Fi CLI";
+  bool tiny=false; int step=10;
+#else
+  const char* control="BLE / USB CLI ready";
   bool tiny=display.height()<64;int step=tiny?10:18;
+#endif
   auto line=[&](unsigned row,const char* text){
     char clipped[96];snprintf(clipped,sizeof(clipped),"%s",text);
     size_t n=strlen(clipped);while(n&&display.getTextWidth(clipped)>display.width())clipped[--n]=0;
@@ -250,7 +295,7 @@ static void paint(){
   }else{
     snprintf(text,sizeof(text),"OTA %.3f MHz",frequency/1000000.0);line(0,text);
     snprintf(text,sizeof(text),"R:%s N~:%s dBm",rssi,noise);line(1,text);
-    line(2,screen==Screen::Result?(sender.state()==Sender::State::Complete?"Transfer complete":"Transfer aborted"):tx?rate:"BLE / USB CLI ready");
+    line(2,screen==Screen::Result?(sender.state()==Sender::State::Complete?"Transfer complete":"Transfer aborted"):tx?rate:control);
     if(tx){
       snprintf(text,sizeof(text),"Sent %lu B %lu%%",(unsigned long)done,(unsigned long)pct);line(3,text);
       snprintf(text,sizeof(text),"Left %lu B",(unsigned long)(total-done));line(4,text);
@@ -271,7 +316,13 @@ bool command(const char* text,char* reply,size_t cap){
     return true;
   }
 #endif
-  if(uploadCommand(text,reply,cap)||sharingCommand(text,reply,cap))return true;
+#ifdef HSM_V4_OTA
+  if((!enabled || !strncmp(text,"ota put ",8) || !strncmp(text,"ota remove ",11)) &&
+      imageAdmin(text,reply,cap))return true;
+#else
+  if(uploadCommand(text,reply,cap))return true;
+#endif
+  if(sharingCommand(text,reply,cap))return true;
   const char* result="ERR unknown OTA command; ota help [2|3|4]";
   if(!strcmp(text,"ota help"))result="ota sender [MHz], companion, status, progress, rf, error, cancel; ota help 2/3/4";
   else if(!strcmp(text,"ota help 2"))result="ota targets [N], target N, beacons [N], files, file N, select NAME.bin, send, fsk on|off, freq MHz";
@@ -294,7 +345,12 @@ bool command(const char* text,char* reply,size_t cap){
     else if(!transport.begin(session.frequency))result="ERR radio setup failed";
     else {
       uint32_t id=0;
+#ifdef HSM_V4_OTA
+      id=esp_random();
+      if(!id)result="ERR random generator failed";
+#else
       if(!nRFCrypto.Random.generate(reinterpret_cast<uint8_t*>(&id),sizeof(id))||!id)result="ERR random generator failed";
+#endif
       else {sender.allowFSK(fsk_enabled);
         if(!sender.begin(image,info,session,id))result="ERR invalid transfer request";
         else {transfer_clock.start(transferNowMs());screen=Screen::Sending;dirty=true;result="OK transfer started";}
@@ -350,11 +406,15 @@ bool command(const char* text,char* reply,size_t cap){
       snprintf(reply,cap,"size=%lu board=%lu sha256=%s",(unsigned long)verified.size,(unsigned long)verified.board,hash);check.close();return true;}
     check.close();
   }else if(!strcmp(text,"ota storage")){
+#ifdef HSM_V4_OTA
+    return imageAdmin(text,reply,cap);
+#else
     if(!storage.local()){snprintf(reply,cap,"QSPI=missing; existing filesystem unavailable");return true;}
     snprintf(reply,cap,"QSPI=%s used=%luKB total=%luKB; images=/ota; companion data preserved",storage.local()?"ready":"missing",(unsigned long)store.getStorageUsedKb(),(unsigned long)store.getStorageTotalKb());return true;
   }else if(!strncmp(text,"ota remove ",11)){
     if(!filename(text+11))result="ERR invalid image filename";
     else {char path[80];snprintf(path,sizeof(path),"/ota/%s",text+11);result=QSPIFlash.remove(path)?"OK image removed":"ERR image removal failed";}
+#endif
   }else if(!strncmp(text,"ota session ",12)){
     Entry e{};if(!parseSession(text+4,e.session))result="ERR use ota session MHz 32_HEX_DIGITS";
     else {sessionId(e.session.key,e.peer);snprintf(e.name,sizeof(e.name),"Manual-%02x%02x",e.peer[0],e.peer[1]);result=importSession(e);}
@@ -374,7 +434,10 @@ void begin(NodePrefs* p,void (*restoreUI)()){
   for(unsigned i=0;i<MAX_SESSIONS;++i)if(validEntry(entries[i]))entries[entry_count++]=entries[i];
   for(unsigned i=entry_count;i<MAX_SESSIONS;++i)entries[i]=Entry{};
   if(entry_count)frequency=entries[entry_count-1].session.frequency;
-  storage.begin(); // Existing QSPI filesystem only: never format here.
+  storage.begin();
+#ifdef HSM_V4_OTA
+  compactBegin();
+#endif
 }
 void loop(bool quiet){
   transferNowMs();uint32_t now=millis();

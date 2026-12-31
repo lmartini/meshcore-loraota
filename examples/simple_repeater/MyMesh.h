@@ -103,6 +103,10 @@ class MyMesh : public mesh::Mesh, public CommonCLICallbacks {
   void onAckRecv(mesh::Packet* packet, uint32_t ack_crc) override;
 #endif
 
+#ifdef HSM_REPEATER
+  bool hsmBlocked() const;
+  void hsmBindReply(const char*,const mesh::Packet*);
+#endif
   FILESYSTEM* _fs;
   uint32_t last_millis;
   uint64_t uptime_millis;
@@ -290,6 +294,9 @@ public:
 #endif
 
   // To check if there is pending work
+#ifdef HSM_REPEATER
+  bool hsmOwnsRadio() const;
+#endif
   bool hasPendingWork() const;
 
   bool setRxBoostedGain(bool enable) override;

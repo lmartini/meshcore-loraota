@@ -46,6 +46,19 @@ def check_tag(tag):
 
 
 def check_receiver_version(env, stem, image):
+    if '_hsm_' in env:
+        version = re.search(r'(v[0-9.]+-(?:HSMv1|hsm)-v[0-9.]+)$', stem)
+        require(version, f'{env}: missing HSM version in {stem}')
+        if image.suffix == '.zip':
+            with zipfile.ZipFile(image) as archive:
+                require(archive.namelist().count('firmware.bin') == 1,
+                        f'{image.name} must contain exactly one firmware.bin')
+                data = archive.read('firmware.bin')
+        else:
+            data = image.read_bytes()
+        require(version[1].encode('ascii') + b'\x00' in data,
+                f'{env}: {image.name} does not contain expected firmware version {version[1]}')
+        return
     # COMPANION_VERSION is independent. Receiver filenames carry the embedded
     # version, except that RAK4631 Sensor IO keeps its own product identifier.
     if not re.search(r'_(?:repeater|sensor)(?:_|$)', env, re.I):
@@ -106,7 +119,7 @@ def build(args, destination):
                         shutil.copyfileobj(src, dst)
                     outputs.append(target)
             for target in outputs:
-                if target.suffix == '.bin':
+                if target.suffix == '.bin' or ('_hsm_' in env and not extract):
                     check_receiver_version(env, stem, target)
                 artifacts.append({'environment': env, 'file': target.name,
                                   'bytes': target.stat().st_size, 'sha256': digest(target)})

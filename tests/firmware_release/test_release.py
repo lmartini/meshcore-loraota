@@ -106,6 +106,26 @@ class Workflow(unittest.TestCase):
         image.write_bytes(b'v1.19.0-LoraOTA-v2.7.3\0')
         r.check_receiver_version('SenseCap_Solar_repeater_loraota', stem, image)
 
+    def test_hsm_versions(self):
+        for role, release in [('repeater', '2.8.2'), ('companion_ble', '3.7.2')]:
+            env = 'board_hsm_' + role
+            version = 'v1.19.0-' + ('HSMv1' if role == 'repeater' else 'hsm') + '-v' + release
+            stem = env + '-' + version
+            image = Path('firmware.bin')
+            image.write_bytes(version.encode() + b'\0')
+            r.check_receiver_version(env, stem, image)
+            with self.assertRaisesRegex(RuntimeError, 'expected firmware version'):
+                r.check_receiver_version(env, stem + '1', image)
+            with zipfile.ZipFile('firmware.zip', 'w') as archive:
+                archive.write(image)
+            r.check_receiver_version(env, stem, Path('firmware.zip'))
+
+    def test_hsm_zip_only_rejects_wrong_image(self):
+        self.args.item = ['board_hsm_companion_ble|zip|board_hsm_companion_ble_v1.19.0-hsm-v3.7.2|']
+        with self.assertRaisesRegex(RuntimeError, 'expected firmware version'):
+            self.build()
+        self.assertFalse(self.destination.exists())
+
     def test_failed_build_no_release(self):
         self.failbuild=True
         with self.assertRaises(RuntimeError): self.build()

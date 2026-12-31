@@ -138,6 +138,9 @@ class Server {
     size_t length = 6 + n + EXT_SIZE;
     auto packet =
         host.createDatagram(PAYLOAD_TYPE_TXT_MSG, client->id, client->shared_secret, data, length);
+#ifdef HSM_REPEATER
+    host.hsmBindReply(entry->text,packet);
+#endif
 #ifdef MESHCORE_ESP32_LORA_OTA
     esp32_lora_ota::bindQueuedReply(packet,entry->text);
 #endif

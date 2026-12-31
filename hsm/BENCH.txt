@@ -1,0 +1,287 @@
+MeshCore v1.19 HSMv1 | Automatic temporary LoRaOTA allowances
+============================================================
+
+HSM v1 , untested. See docs/HSMv1.md for the 2.9 / 3.8 guide.
+Update every relay on the selected route. Use an E290, E290 2W,
+Wio Tracker L1 Pro or Heltec V4 OLED HSM companion.
+
+  make hsm-repeater hsm-companion
+
+RAK4631, E290 and E290 2W repeaters can all serve as the last HSM hop.
+The separate destination can be a sensor or repeater with its existing
+LoRaOTA receiver. Direct LoRaOTA remains available in Find receivers and
+Saved sessions. HSM uses the companion over paired BLE or a trusted Wi-Fi
+network. No USB setup is needed.
+
+Continuous mode
+---------------
+
+Continuous mode is the default on startup and after hsm clear. With the
+admin credentials and frequency pool set as described below, update a
+sensor or repeater from a local application BIN with one command.
+
+  hsm loraota "Valley Sensor"
+
+Confirm the image on the companion. The same process works on automatic
+and manual paths. A preview only discovers the route. No hsm allowance,
+hsm limits or hsm provision is required for already enabled HSM relays.
+
+  hsm state             Show progress
+  hsm continuous        Show mode, configured lease, grant and renewals
+  hsm continuous off    Use segmented transfers until enabled or restarted
+  hsm continuous on     Restore continuous mode
+  hsm cancel            Stop the current update
+
+After image confirmation, the companion logs in with the stored MeshCore
+admin credentials. It asks each relay for a temporary allowance. Each
+offers up to its hsm.maxsession and the companion uses the shortest offer
+for the entire path. The request defaults to 180 seconds. The minimum is
+60 seconds. Allow enough time for training and the first target ACK before
+the first lease expires, particularly on long routes.
+
+An offer reserves nothing. Each relay validates the agreed duration, pool,
+service floor and budget when staging the plan and again at launch. An
+incompatible relay, disabled HSM or rejected offer stops that route before
+target arming. Automatic routing can try its usual alternate. Use segmented
+mode explicitly on a route with older streaming firmware.
+
+The temporary ceiling is 3600 seconds per hour for the authenticated
+update only. It can exceed the saved hsm.maxhour and hsm.maxuser values.
+The saved settings, password and frequency pool remain unchanged. The
+existing cooldown and previous charges can still delay a new transfer.
+A staged plan belongs to the initiating admin and expires after 30 minutes
+without launch. The first grant is charged when the radio is scheduled.
+Completion, cancellation, failure or expiry releases the temporary allowance.
+If a sender disappears, active relays release locally on control loss or
+lease expiry. No remote settings need to be restored after a reboot.
+
+ESP32 senders stage the BIN in PSRAM. Wio verifies it and reads it
+through an 8 KiB cache. A changed image or allocation failure stops setup.
+One HSM session covers the file. During the last 20 seconds of each grant,
+each relay and the companion renew in place if the committed target offset
+has advanced since the last grant and progress is at most three periods old.
+No new login, retraining or session handoff is needed at renewal. The
+rolling charge saturates at 3600 seconds. A subsequent session may still
+have to wait for cooldown and previously charged grants to expire.
+
+For each ten-second data period the final relay requests 350 ms plus
+50 ms per queued 224-byte block, up to 3150 ms. The path commits one
+common interval and shortens it if necessary to leave room for at least
+one robust HSM exchange and normal mesh service. The direct receiver,
+wire protocol and adaptive speed algorithm are unchanged.
+
+Relay payload capacity      RAK4631                 E290 / E290 2W
+Intermediate queue          48 x 200 = 9600 B       80 x 200 = 16000 B
+Last-hop circular buffer    16 KiB SRAM             64 KiB PSRAM
+
+The ESP32 last hop falls back to 8 KiB SRAM if PSRAM allocation fails.
+The advertised receive window follows the actual buffer. Only acknowledged
+bytes free space. Eight frames per link may be outstanding. No relay stores
+the whole image. The target must have room for its own application. A
+RAK4631 can relay a 1 MB image to another board. Its own current LoRaOTA
+application limit is 712704 bytes.
+
+Quick start
+-----------
+
+Save the destination and repeaters as contacts. Verify their identities.
+Mark trusted HSM repeaters as favorites or give each one an admin override.
+The companion can add contacts automatically, so only these two groups
+are eligible for automatic relay login with stored credentials.
+
+  hsm admin default <common-password>
+  hsm admin set "North Peak" <different-password>
+  hsm admin list
+  hsm freq 912,917,922
+
+For relays that still need HSM enabled, queue hsm provision as described
+below before discovery. Then preview a route or start the update directly.
+
+  hsm route "Valley Sensor"
+  hsm state
+  hsm route page 1
+  hsm loraota "Valley Sensor"
+
+For a repeater destination use its own contact name, e.g. hsm loraota Ridge3.
+The named target receives the image. The last HSM repeater forwards it.
+The companion selects the role from the contact. Names are case sensitive.
+Quote names that contain spaces. Use the full 64-digit public key to
+disambiguate a duplicate. Each selection pins the full contact identity.
+
+Credentials
+-----------
+
+  hsm admin default <password>
+  hsm admin set <name> <password>
+  hsm admin remove <name>
+  hsm admin list [page]
+
+Overrides work on relays and targets. A node without an override uses the
+default. Omit the password after default to clear it and use admin ACL
+access. Omit the password after set <name> to require ACL login on that
+node even when a default is set. Remove restores the default for that node.
+Passwords are limited to 15 bytes. List displays two entries per page and
+never displays passwords. Overrides follow public keys across renames.
+
+The companion saves the default, up to 24 overrides and the frequency pool
+in ESP32 Preferences (NVS). The patch does not enable flash encryption.
+Protect the device and CLI history. A failed write reports an error and
+keeps the preceding settings active. Use hsm route clear to reset only
+the route. Use hsm clear to erase the companion's HSM settings, credentials,
+queued provisioning and retry state. It leaves remote settings and legacy
+direct LoRaOTA sessions intact.
+
+Automatic and manual routes
+---------------------------
+
+hsm route <target> previews without provisioning, switching frequencies
+or starting OTA. Automatic discovery runs asynchronously. Check hsm state,
+then hsm route page 1, hsm route page 2 and so on for pairs of nodes and
+SNR in dB. The last entry is labeled OTA. Automatic hsm loraota repeats
+discovery so the destination and path can be checked before confirmation.
+
+The companion probes for direct repeaters and queries their neighbor tables
+over authenticated MeshCore management. Each survey listens for 15 seconds.
+Allow at least 15 seconds per reachable relay plus the first survey, login,
+paging and response times. A missing reply can add 45 seconds. Keep the
+mesh reachable throughout setup. The companion accepts reciprocal relay
+links under one hour old, ranks paths by estimated airtime using SNR and
+age, and requires a fresh direct response matching the target role and full
+identity. Sensor replies never create relay entries. A saved MeshCore path
+only prioritizes queries. Training determines the actual radio speeds.
+
+For a hidden node, missing discovery response or an operator-selected path,
+specify one to ten repeaters in RF order. Manual preview shows the selected
+contacts without scanning. The first hop command selects manual routing.
+
+  hsm route clear
+  hsm hop Ridge1
+  hsm hop "North Peak"
+  hsm hop "RAK4631 West"
+  hsm route "Valley Sensor"
+  hsm loraota "Valley Sensor"
+
+The target must be distinct from every relay. Manual routes stay in RAM
+until hsm route clear, hsm clear or reboot. The HSM route must work while
+the target is offline. Choose one or three permitted centers at least
+500 kHz apart and 500 kHz from the mesh channel. The first center is also
+used for direct LoRaOTA. With three configured centers, routes of at least
+three repeaters use HSM-3 and shorter routes use HSM-1. Use hsm freq 912
+for a single center. Without provisioning, the relay pool must include
+all configured centers for automatic discovery.
+
+Optional provisioning
+---------------------
+
+Use this only for initial setup or an intentional change of site settings.
+
+  hsm provision <new-HSM-password>
+
+After image confirmation this sets the HSM password, frequency pool and
+enable flag on the selected relays. The HSM password is separate from
+the admin login. It stays in RAM until provisioning succeeds, hsm clear
+or reboot. Continuous mode never writes session or hourly limits, even
+when an allowance was previously specified.
+
+For segmented transfers only, the following bench example also writes
+the session and hourly limits when used with hsm provision.
+
+  hsm continuous off
+  hsm limits 1800 66000
+  hsm allowance 3600
+  hsm provision <new-HSM-password>
+
+Limits are lease seconds and maximum bytes per reservation. Allowance is
+seconds per hour. Above is a bench example. The segmented defaults are 180 seconds,
+8192 bytes and 300 seconds per user per hour. Non-final parts round down
+to whole 224-byte LoRaOTA blocks. Each reservation charges the whole
+lease, even on failure. The companion waits for cooldown and budget.
+A long wait can keep the destination in update mode for hours. Size the
+lease and part for the slowest link, training, service breaks and retries.
+A long single-frequency route may need substantially smaller parts.
+
+Operation
+---------
+
+  hsm loraota <target>
+  hsm state
+  hsm cancel
+
+Use hsm loraota <target> or choose HSM LoRaOTA from the sender menu after a
+successful route preview. BOOT advances through local BINs. USER selects
+one. Verify the displayed target name, role, key prefix, hop count, image
+filename and image board ID. Hold USER to confirm or press BOOT to go back.
+Use a raw application BIN matching the target hardware. A bootloader,
+merged image or ZIP is unsuitable. The old hsm send, hsm target and hsm
+retry commands are retired.
+
+The companion checks the application marker and SHA-256, reserves the
+path and distributes link keys. It arms the target once using start loraota
+and gives the last repeater the returned session over authenticated admin
+messaging. The target leaves MeshCore before streaming begins. Training
+and negotiation can span several ten-second scheduling periods.
+
+For an automatic route without queued provisioning, the companion may try
+one alternate after relay setup fails. If training fails after arming,
+fallback requires that the source sent no DATA and can reuse the target
+session. The route stays fixed once image data starts.
+
+During data periods all HSM peers leave a common gap after the control
+exchange. The last repeater uses its single radio in that gap to send
+buffered data and receive the target's ACKs. It returns to HSM and keeps
+the normal mesh service interval. Segmented mode uses the original 8192-byte
+last-hop ring and buffers the selected part at the companion. Continuous
+mode uses the capacities above.
+
+The direct link uses the existing LoRaOTA frames, adaptive LoRa levels
+and retry policy. STATUS refreshes an idle fast profile. After a lease
+break, transmission restarts at the receiver's fallback speed. The last
+repeater checks each part and the complete SHA-256 before sending the
+last block. Success requires the target's authenticated DONE and HSM
+release. Confirm the running version after reboot.
+
+Recovery
+--------
+
+Hold BOOT to stop the sender or use hsm cancel. Remote nodes release on
+loss of control or lease expiry. Cancellation cannot undo flashed data.
+A target that has started writing may remain in LoRaOTA recovery mode.
+Query hsm ota on the last repeater over MeshCore after it returns. If DONE
+may have arrived, check the target's running version before retrying.
+
+If the target is still listening on the same session, dismiss the result
+with USER and issue hsm loraota retry <target>. Confirm the identical BIN.
+This reuses the captured route without discovery and starts
+a fresh transfer from byte zero using the captured session without another
+target login. The companion keeps the retry session only in RAM. Success,
+hsm clear or companion reboot clears it. A paused last hop expires after
+three hours. If the target returned to MeshCore, use hsm loraota <target>.
+
+Validation
+----------
+
+  make -C hsm/tests check
+  make -C hsm/tests board-check BOARD_CRYPTO=/path/to/Crypto
+  python3 tests/firmware_release/test_release.py
+  HSM_BENCH_HOPS=5 hsm/tests/board-test
+  HSM_BENCH_HOPS=5 HSM_LOSS_EVERY=100 hsm/tests/board-test
+
+HSM_BENCH_HOPS selects a one-session 1000000-byte simulation with a single
+chain of 1 to 10 relays. Set HSM_BENCH_SINGLE_FREQ=1 to force HSM-1 on
+longer routes. HSM_LOSS_EVERY drops every Nth HSM DATA transmission
+across all links. HSM_NO_PSRAM=1 simulates failure of the last-hop PSRAM
+allocation. To model RAK4631 queue and ring sizes compile board-check with
+CXXFLAGS="-O2 -g -DHSM_TEST_SMALL_RING".
+
+Use rweather/Crypto 0.4.0. Set HSM_TEST_BIN to an absolute E290 application
+BIN path for the full-image test. The host fixture uses the real sender
+and ESP32 receiver with simulated flash, radio, clocks and management.
+Tests cover credential restoration, access failures, page handling, stale
+and one-way links, alternate routes, sensor and repeater targets, ten hops,
+a lost ACK, clock wrap, multiple leases, a changed image, retry, restricted
+site budgets, temporary offers, a shorter path-wide lease, cancellation,
+legacy rejection, retained cooldown and expiry without progress.
+
+Bench-test the actual radios and target
+bootloader before deploying. RF contention, wake timing, recovery and
+reboot require hardware verification.

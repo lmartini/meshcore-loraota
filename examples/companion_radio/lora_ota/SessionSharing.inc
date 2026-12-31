@@ -28,6 +28,11 @@ void receivedSessionChannel(uint8_t channel,const char* text){
   share_pending=e;share_pending_valid=true;
   message("Session received: ota pending / ota accept");
 }
+#ifdef HSM_V4_OTA
+#define OTA_SESSION_PATH "/spiffs/ota/ota-sessions.txt"
+#else
+#define OTA_SESSION_PATH "/ota/ota-sessions.txt"
+#endif
 static bool shareWrite(const char* data,size_t n){
 #if defined(MESHCORE_NRF_CLI_OTA)
   return storage.writeSessions(data,n);
@@ -35,7 +40,7 @@ static bool shareWrite(const char* data,size_t n){
   File32 f;if(!f.open(storage.volume(),"/ota-sessions.txt",O_WRONLY|O_CREAT|O_TRUNC))return false;
   bool ok=f.write(data,n)==n;ok=f.sync()&&ok;f.close();return ok;
 #else
-  FILE* f=fopen("/ota/ota-sessions.txt","wb");if(!f)return false;
+  FILE* f=fopen(OTA_SESSION_PATH,"wb");if(!f)return false;
   bool ok=fwrite(data,1,n,f)==n;ok=fflush(f)==0&&ok;ok=fclose(f)==0&&ok;return ok;
 #endif
 }
@@ -46,7 +51,7 @@ static bool shareRead(char* data,size_t cap,size_t& n){
   File32 f;if(!f.open(storage.volume(),"/ota-sessions.txt",O_RDONLY))return false;
   if(f.fileSize()>=cap){f.close();return false;}n=size_t(f.fileSize());bool ok=f.read(data,n)==int(n);f.close();
 #else
-  FILE* f=fopen("/ota/ota-sessions.txt","rb");if(!f)return false;
+  FILE* f=fopen(OTA_SESSION_PATH,"rb");if(!f)return false;
   n=fread(data,1,cap-1,f);bool ok=!ferror(f)&&fgetc(f)==EOF;fclose(f);
 #endif
   data[n]=0;return ok;

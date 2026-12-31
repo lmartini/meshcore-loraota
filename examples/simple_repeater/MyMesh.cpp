@@ -13,6 +13,22 @@ extern RuntimeBatteryGuard battery_guard;
 #endif
 #include <helpers/sensors/LPPDataHelpers.h>
 #include <helpers/UTF8Helpers.h>
+#ifdef HSM_REPEATER
+#include <radio/Rak4631.h>
+#include <meshcore/RouteProbe.h>
+static hsm::live::RouteProbe routeProbe;
+static hsm::live::TransferCLI transfer;
+static hsm::survey::Rak4631 surveyRadio;
+static hsm::survey::Commands surveys;
+bool MyMesh::hsmOwnsRadio() const { return hsmRadio.held() || surveys.owns(); }
+void MyMesh::hsmBindReply(const char* text,const mesh::Packet* packet) {
+  surveys.bind(text,packet);
+}
+bool MyMesh::hsmBlocked() const {
+  return set_radio_at || revert_radio_at || board_lora_ota::isPending() ||
+         _cli_reboot.pending() || hsmRadio.reserved();
+}
+#endif
 
 /* ------------------------------ Config -------------------------------- */
 
@@ -652,6 +668,9 @@ void MyMesh::logRx(mesh::Packet *pkt, int len, float score) {
 }
 
 void MyMesh::logTx(mesh::Packet *pkt, int len) {
+#ifdef HSM_REPEATER
+  surveys.sent(pkt,true,millis());
+#endif
 #ifdef MESHCORE_LORA_OTA
   board_lora_ota::replyTxComplete(pkt, true);
 #endif
@@ -680,6 +699,9 @@ void MyMesh::logTx(mesh::Packet *pkt, int len) {
 }
 
 void MyMesh::logTxFail(mesh::Packet *pkt, int len) {
+#ifdef HSM_REPEATER
+  surveys.sent(pkt,false,millis());
+#endif
 #ifdef MESHCORE_LORA_OTA
   board_lora_ota::replyTxComplete(pkt, false);
 #endif
@@ -949,6 +971,9 @@ void MyMesh::onPeerDataRecv(mesh::Packet *packet, uint8_t type, int sender_idx, 
         _reply_echo.note(temp, 5 + text_len);
 
         auto reply = createDatagram(PAYLOAD_TYPE_TXT_MSG, client->id, secret, temp, 5 + text_len);
+#ifdef HSM_REPEATER
+        hsmBindReply((const char*)&temp[5],reply);
+#endif
 #ifdef MESHCORE_LORA_OTA
         if (ota_reply) board_lora_ota::waitForReply(reply);
 #endif
@@ -1027,6 +1052,14 @@ void MyMesh::onControlDataRecv(mesh::Packet* packet) {
       }
     }
   } else if (type == CTL_TYPE_NODE_DISCOVER_RESP && packet->payload_len >= 6) {
+#if defined(HSM_REPEATER) && MAX_NEIGHBOURS
+    if (packet->isRouteDirect() && !packet->getPathHashCount() &&
+        routeProbe.observe(packet->payload,packet->payload_len,packet->_snr)) {
+      mesh::Identity peer(packet->payload+6);
+      if (!peer.matches(self_id)) putNeighbour(peer,rtc_clock.getCurrentTime(),packet->getSNR());
+      return;
+    }
+#endif
     uint8_t node_type = packet->payload[0] & 0x0F;
     if (node_type != ADV_TYPE_REPEATER) {
       return;
@@ -1159,6 +1192,11 @@ void MyMesh::begin(FILESYSTEM *fs) {
   _fs = fs;
   // load persisted prefs
   _cli.loadPrefs(_fs);
+#ifdef HSM_REPEATER
+  surveyRadio.begin(_fs,self_id.pub_key,hsmRadio);
+  surveys.load(surveyRadio);
+  surveys.begin(millis(),surveyRadio.jitter());
+#endif
   routeCache = &routes;
   routes.set(_prefs.route_select == 1);
   acl.load(_fs, self_id);
@@ -1446,12 +1484,52 @@ void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply
   }
 
   while (*command == ' ') command++; // skip leading spaces
+#ifdef HSM_REPEATER
+  const char* originalReply=reply;
+#endif
 
   if (strlen(command) > 4 && command[2] == '|') { // optional prefix (for companion radio CLI)
     memcpy(reply, command, 3);                    // reflect the prefix back
     reply += 3;
     command += 3;
   }
+#ifdef HSM_REPEATER
+  // Accept transfer commands only on the authenticated, replay-checked admin
+  // path. Keep local file operations and unscheduled retunes off the wire.
+  if (!strncmp(command,"hsm ",4)) {
+    if (!from || !from->isAdmin()) strcpy(reply,"ERR remote admin required");
+    else if (!strncmp(command,"hsm put ",8) || !strncmp(command,"hsm read ",9) ||
+             !strcmp(command,"hsm start")) strcpy(reply,"ERR invalid remote command");
+#if MAX_NEIGHBOURS
+    else if (!strncmp(command,"hsm scan ",9)) {
+      bool ok=!hsmBlocked() && !surveys.busy() && surveyRadio.healthy() &&
+        routeProbe.begin(command+9,from->id.pub_key,surveys.cfg,[this](const uint8_t* bytes,unsigned len) {
+          auto packet=createControlData(bytes,len);
+          if (!packet) return false;
+          sendZeroHop(packet,1500);
+          return true;
+        });
+      strcpy(reply,ok ? "OK scan" : "ERR scan unavailable");
+    } else if (!strncmp(command,"hsm links ",10)) {
+      if (!routeProbe.page(command+10,from->id.pub_key,neighbours,MAX_NEIGHBOURS,
+                           getRTCClock()->getCurrentTime(),reply)) strcpy(reply,"ERR scan expired");
+    }
+#endif
+    else transfer.command(command,reply,hsmRadio,self_id.pub_key,&surveys.cfg,
+                          hsmBlocked() || surveys.busy() || !surveyRadio.healthy(),from->id.pub_key);
+    return;
+  }
+  if (transfer.busy()) {
+    if (from && !from->isAdmin()) strcpy(reply,"ERR admin only");
+    else if (!strcmp(command,"get hsm") || !strcmp(command,"get hsm.state")) transfer.status(reply);
+    else if (strcmp(command,"set hsm.enable off")) strcpy(reply,"ERR HSM busy");
+    else { surveys.command(surveyRadio,command,reply,true,nullptr,true,false,surveyRadio.home()); }
+    return;
+  }
+  if (surveys.command(surveyRadio,command,reply,!from || from->isAdmin(),
+                      from ? originalReply : nullptr,hsmBlocked(),
+                      hsmTransmitting() || (!from && !radioQuiescent()),uint32_t(double(_prefs.freq)*1000000.0+0.5))) return;
+#endif
 
 #if defined(E290_REPEATER) || (defined(RUNTIME_BATTERY_PROTECTION) && defined(NRF52_POWER_MANAGEMENT) && !defined(ETHERNET_ENABLED))
   if (!strncmp(command, "battery", 7) &&
@@ -1573,6 +1651,13 @@ void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply
 }
 
 void MyMesh::loop() {
+#ifdef HSM_REPEATER
+  transfer.tick(hsmRadio,hsmTransmitting(),surveys.cfg.enabled && surveyRadio.healthy(),
+                _mgr->getOutboundTotal(),_mgr->getFreeCount(),_mgr->hsmDrops());
+  hsmRadio.skipExpired(millis());
+  surveys.tick(surveyRadio,hsmBlocked(),!radioQuiescent() || routes.pending());
+  if (hsmOwnsRadio()) return;
+#endif
   // Fixed five seconds even if the reply could not be queued/transmitted.
   if (_cli_reboot.due(millis())) {
     if (_cli_reboot.resetsClock()) getRTCClock()->setCurrentTime(1715770351);
@@ -1676,6 +1761,9 @@ void MyMesh::loop() {
 
 // To check if there is pending work
 bool MyMesh::hasPendingWork() const {
+#ifdef HSM_REPEATER
+  if (surveys.busy() || hsmRadio.pending() || hsmRadio.reserved()) return true;
+#endif
 #if defined(WITH_BRIDGE)
   if (bridge.isRunning()) return true;  // bridge needs WiFi radio, can't sleep
 #endif

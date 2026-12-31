@@ -1,4 +1,4 @@
-#if defined(MESHCORE_LORA_OTA_SENDER) || defined(MESHCORE_LORA_OTA_COMPANION) || defined(MESHCORE_ESP32_LORA_OTA)
+#if defined(MESHCORE_LORA_OTA_SENDER) || defined(MESHCORE_LORA_OTA_COMPANION) || defined(MESHCORE_ESP32_LORA_OTA) || defined(HSM_REPEATER)
 // SPDX-License-Identifier: MIT
 #include "Protocol.h"
 #include "sha256/sha256.h"

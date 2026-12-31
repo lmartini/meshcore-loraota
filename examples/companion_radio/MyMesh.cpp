@@ -7,6 +7,35 @@
 #endif
 #endif
 #include "MyMesh.h"
+#ifdef HSM_COMPANION
+#include <meshcore/TransferCLI.h>
+static hsm::live::TransferCLI transfer;
+#ifdef HSM_OTA_CONTROLLER
+#include <meshcore/Controller.h>
+hsm::live::Controller hsmController;
+// Restart discovery from the explicitly previewed identity, even after a rename.
+bool startHsmMenu() {
+  if (!hsmController.menuReady()) return false;
+  char cmd[84]="hsm loraota ", reply[160];
+  hsm::live::hex(cmd+strlen(cmd),hsmController.destination(),32);
+  hsmController.command<ContactInfo>(cmd,reply,transfer,the_mesh);
+  return !strncmp(reply,"OK",2);
+}
+bool MyMesh::hsmBusy() const { return transfer.busy() || hsmController.busy(); }
+#else
+bool MyMesh::hsmBusy() const { return transfer.busy(); }
+#endif
+static bool hsmConflict() {
+#if defined(HSM_FILE_SOURCE) || defined(HSM_V4_OTA)
+  if (companion_ota::uploading()) return true;
+#endif
+#ifdef MESHCORE_LORA_OTA_COMPANION
+  return companion_ota::active() || companion_ota::transitioning();
+#else
+  return false;
+#endif
+}
+#endif
 
 #include <Arduino.h> // needed for PlatformIO
 #ifdef ENABLE_WIFI_INTERFACE
@@ -531,6 +560,9 @@ void MyMesh::onMessageRecv(const ContactInfo &from, mesh::Packet *pkt, uint32_t 
                            const char *text) {
   markConnectionActive(from); // in case this is from a server, and we have a connection
 #ifdef MESHCORE_LORA_OTA_COMPANION
+#ifdef HSM_OTA_CONTROLLER
+  if (hsmController.reply(from.id.pub_key,text)) return;
+#endif
   // Legacy management replies can arrive as ordinary authenticated peer text.
   // Capture still requires a matching pending request, peer and CLI prefix.
   companion_ota::receivedReply(from.id.pub_key, from.name, text);
@@ -543,6 +575,9 @@ void MyMesh::onCommandDataRecv(const ContactInfo &from, mesh::Packet *pkt, uint3
   const uint32_t token = strlen(text) >= 3 && text[2] == '|'
       ? uint8_t(text[0])*256u+uint8_t(text[1]) : 0;
   routes.success(mesh::RouteCache::COMMAND_REPLY, token, from.id.pub_key);
+#ifdef HSM_OTA_CONTROLLER
+  if (hsmController.reply(from.id.pub_key,text)) return;
+#endif
 #ifdef MESHCORE_LORA_OTA_COMPANION
   companion_ota::receivedReply(from.id.pub_key, from.name, text);
 #endif
@@ -552,8 +587,11 @@ void MyMesh::onCommandDataRecv(const ContactInfo &from, mesh::Packet *pkt, uint3
 void MyMesh::onCLICommandRecv(const ContactInfo &from, mesh::Packet *pkt, uint32_t sender_timestamp,
                                const char *text, char* reply) {
   markConnectionActive(from); // in case this is from a server, and we have a connection
+#ifdef HSM_OTA_CONTROLLER
+  if (hsmBusy()) { strcpy(reply,"ERR HSM busy"); return; }
+#endif
   if (from.isRemoteCLIAllowed()) {
-    if (!handleCommand(text, sender_timestamp, reply)) {
+    if (!handleCommand(text, sender_timestamp, reply, true)) {
       strcat(reply, "Unknown command");   // reply may have cmd prefix from 'text'
     }
   } else {
@@ -708,6 +746,14 @@ void MyMesh::onContactResponse(const ContactInfo &contact, const uint8_t *data, 
   uint32_t tag;
   memcpy(&tag, data, 4);
 
+#ifdef HSM_OTA_CONTROLLER
+  if (len>=13 && data[4]==RESP_SERVER_LOGIN_OK && hsmController.login(contact.id.pub_key,data[6]!=0)) {
+#ifdef RCLI
+    rcliAcceptLogin(contact,data,len);
+#endif
+    return;
+  }
+#endif
   routes.success(mesh::RouteCache::REQ_REPLY, tag, contact.id.pub_key);
   if (pending_login && memcmp(&pending_login, contact.id.pub_key, 4) == 0) { // check for login response
 #ifdef RCLI
@@ -833,6 +879,10 @@ bool MyMesh::onContactPathRecv(ContactInfo& contact, uint8_t* in_path, uint8_t i
 }
 
 void MyMesh::onControlDataRecv(mesh::Packet *packet) {
+#ifdef HSM_OTA_CONTROLLER
+  if (packet->isRouteDirect() && !packet->getPathHashCount())
+    hsmController.observe(packet->payload,packet->payload_len,packet->_snr);
+#endif
   if (packet->payload_len + 4 > sizeof(out_frame)) {
     MESH_DEBUG_PRINTLN("onControlDataRecv(), payload_len too long: %d", packet->payload_len);
     return;
@@ -1082,6 +1132,11 @@ void MyMesh::startInterface(BaseSerialInterface &serial) {
 }
 
 void MyMesh::handleCmdFrame(size_t len) {
+#ifdef HSM_OTA_CONTROLLER
+  if (hsmBusy() && (!len || cmd_frame[0]!=CMD_RUN_CLI_COMMAND)) {
+    writeErrFrame(ERR_CODE_BAD_STATE); return;
+  }
+#endif
 #ifdef MESHCORE_LORA_OTA_COMPANION
   // Preserve the framed companion connection while the mesh radio is borrowed.
   // No radio-changing, reboot, filesystem-reset or queued transmit commands here.
@@ -1169,6 +1224,17 @@ void MyMesh::handleCmdFrame(size_t len) {
     text[tlen] = 0; // ensure null
 
     reply_buf[0] = 0;
+#ifdef HSM_OTA_CONTROLLER
+    // Local framed BLE/IP commands only. Never invoke this from peer text.
+    const unsigned prefix=tlen>=3 && text[2]=='|' ? 3 : 0;
+    if (!strncmp(text+prefix,"hsm ",4)) {
+      if (prefix) memcpy(reply_buf,text,prefix);
+      if (hsmConflict()) strcpy(reply_buf+prefix,"ERR return to companion mode");
+      else hsmController.command<ContactInfo>(text+prefix,reply_buf+prefix,transfer,*this);
+      ::clean(cmd_frame,len);
+    } else if (hsmBusy()) strcpy(reply_buf,"ERR HSM busy");
+    else
+#endif
     if (!handleCommand(text, 0, reply_buf)) {
       strcat(reply_buf, "Unknown command");   // reply_buf may have cmd prefix from 'text'
     }
@@ -2162,7 +2228,7 @@ void MyMesh::enterCLIRescue() {
   Serial.println("========= CLI Rescue =========");
 }
 
-bool MyMesh::handleCommand(const char* command, uint32_t sender_timestamp, char* reply) {
+bool MyMesh::handleCommand(const char* command, uint32_t sender_timestamp, char* reply, bool remote) {
   while (*command == ' ') command++; // skip leading spaces
 
   if (strlen(command) > 4 && command[2] == '|') { // optional prefix (for companion radio CLI)
@@ -2218,6 +2284,11 @@ bool MyMesh::handleCommand(const char* command, uint32_t sender_timestamp, char*
   if (connection_mode::pending()) {
     strcpy(reply, "Restart pending; wait for reconnect");
     return true;
+  }
+#endif
+#if defined(HSM_FILE_SOURCE) || defined(HSM_V4_OTA)
+  if (remote && !strncmp(command,"ota ",4)) {
+    strcpy(reply,"ERR local CLI only"); return true;
   }
 #endif
   if (companion_ota::command(command, reply, 128)) return true;
@@ -2562,7 +2633,7 @@ void MyMesh::checkCLIRescueCmd() {
     cli_command[0] = 0;
     len = 0;
   }
-#ifdef MESHCORE_LORA_OTA_COMPANION
+#if defined(MESHCORE_LORA_OTA_COMPANION) || defined(HSM_COMPANION)
   // A live text CLI must handle CR, LF and pasted lines independently. Never
   // execute a truncated command when input exceeds the bounded buffer.
   static bool discard_line=false;
@@ -2775,6 +2846,35 @@ void MyMesh::checkSerialInterface() {
 }
 
 void MyMesh::loop() {
+#ifdef HSM_COMPANION
+  transfer.tick(hsmRadio,hsmTransmitting(),!hsmConflict(),_mgr->getOutboundTotal(),_mgr->getFreeCount(),_mgr->hsmDrops());
+#ifdef HSM_OTA_CONTROLLER
+  hsmController.tick(transfer,hsmRadio,self_id.pub_key,[this](const uint8_t* key,bool login,const char* text) {
+    ContactInfo* peer=lookupContactByPubKey(key,32);
+    if (!peer) return false;
+    uint32_t timeout=0;
+    if (login) return sendLogin(*peer,text,timeout)!=MSG_SEND_FAILED;
+    return sendCommandData(*peer,getRTCClock()->getCurrentTimeUnique(),0,TXT_TYPE_CLI_COMMAND,
+                           text,timeout)!=MSG_SEND_FAILED;
+  },[this](const uint8_t* data,unsigned len) {
+    auto* pkt=createControlData(data,len);
+    if (!pkt) return false;
+    sendZeroHop(pkt);
+    return true;
+  });
+  if (hsmBusy()) {
+    if (!transfer.held()) BaseChatMesh::loop();
+    companion_ota::hsmPanel(transfer);
+    checkSerialInterface();
+    return;
+  }
+#else
+  if (transfer.busy()) {
+    if (!transfer.held()) BaseChatMesh::loop();
+    return;
+  }
+#endif
+#endif
   routes.tick(millis(), [this](const uint8_t* k) {
       auto c = lookupContactByPubKey(k, PUB_KEY_SIZE);
       return c && !c->manual_path ? c : nullptr;
@@ -2797,6 +2897,10 @@ void MyMesh::loop() {
   if (_cli_rescue) {
     checkCLIRescueCmd();
   } else {
+#if defined(HSM_COMPANION) && !defined(ENABLE_USB_INTERFACE)
+    checkCLIRescueCmd();
+    if (transfer.busy()) return;
+#endif
     checkSerialInterface();
 #if defined(ENABLE_WIFI_INTERFACE) && defined(RP2040_PLATFORM) && !defined(ENABLE_USB_INTERFACE)
     // RP2040 WiFi builds are headless and have no way into the rescue CLI (that needs a
@@ -2816,5 +2920,8 @@ void MyMesh::loop() {
 
 // To check if there is pending work
 bool MyMesh::hasPendingWork() const {
+#ifdef HSM_COMPANION
+  if (transfer.busy()) return true;
+#endif
   return routes.pending() || _mgr->getOutboundTotal() > 0 || dirty_contacts_expiry != 0;
 }

@@ -20,6 +20,11 @@
 #include "SessionToken.h"
 
 extern RADIO_CLASS radio;
+#ifdef HSM_OTA_CONTROLLER
+#include <meshcore/Controller.h>
+extern hsm::live::Controller hsmController;
+extern bool startHsmMenu();
+#endif
 namespace companion_ota {
 using namespace lora_sender;
 static NodePrefs* prefs=nullptr;
@@ -46,7 +51,12 @@ static unsigned file_count=0,selected=0,home=0,digit=0;
 static char edit_frequency[11];
 enum class Screen { Home, Targets, Saved, Files, Confirm, Sending, Result, USB, Frequency, Format };
 static Screen screen=Screen::Home;
-static const char* items[]={"Find receivers","Saved sessions","USB file transfer","Frequency","FSK boost","Format storage","Return to companion"};
+static const char* items[]={"Find receivers","Saved sessions","USB file transfer","Frequency","FSK boost","Format storage","Return to companion"
+#ifdef HSM_OTA_CONTROLLER
+  ,"HSM LoRaOTA"
+#endif
+};
+static constexpr unsigned menuSize=sizeof(items)/sizeof(items[0]);
 class FileImage: public ImageReader {
   FILE* file=nullptr; uint32_t bytes=0;
 public:
@@ -175,6 +185,79 @@ static void buttonLabels(int y, const char* user, const char* boot) {
   display.drawTextLeftAlign(2, y, user);
   display.drawTextRightAlign(display.width()-2, y, boot);
 }
+#ifdef HSM_OTA_CONTROLLER
+// A separate picker in companion mode. The legacy sender owns its own radio,
+// session and menu. HSM keeps MeshCore available for route negotiation.
+void hsmPanel(hsm::live::TransferCLI& local) {
+  static bool open=false,confirm=false,repaint=false,shown=false;
+  static uint32_t last=0;
+  auto& job=hsmController;
+  if (job.discovering()) {
+    if (next_button.update(digitalRead(0)==LOW,millis())==Button::Long) job.cancel();
+    return;
+  }
+  if (!open) {
+    open=repaint=true; confirm=shown=false; scanFiles();
+    if (!file_count && job.picking()) job.reject("No local BIN files");
+  }
+  auto next=next_button.update(digitalRead(0)==LOW,millis());
+  auto select=select_button.update(digitalRead(21)==LOW,millis());
+  if (local.busy() && job.result()) return;
+  if (job.result()) {
+    if (shown && (next==Button::Short || select==Button::Short)) {
+      job.dismiss(); image.close(); open=false;
+      if (restore_ui) restore_ui();
+      return;
+    }
+    if (shown) return;
+    shown=repaint=true;
+  } else if (job.picking()) {
+    if (next==Button::Long) { job.cancel(); return; }
+    if (next==Button::Short) {
+      if (confirm) { image.close(); confirm=false; }
+      else selected=(selected+1)%file_count;
+      repaint=true;
+    }
+    if (!confirm && select==Button::Short) {
+      const char* why=nullptr;
+      if (!image.open(files[selected]) || !inspectImage(image,info,why)) {
+        job.reject(why ? why : "Cannot open application"); return;
+      }
+      confirm=repaint=true;
+    } else if (confirm && select==Button::Long) {
+      job.select(image,info); repaint=true;
+    }
+  } else if (next==Button::Long) { job.cancel(); return; }
+  if (local.busy() || job.transferring() || (!repaint && (job.picking() || millis()-last<15000))) return;
+  repaint=false;
+  display.turnOn(); display.startFrame(); display.setTextSize(1); display.setColor(UIColor::primary_txt);
+  char text[140];
+  snprintf(text,sizeof(text),"OTA %s %.32s",job.targetType(),job.targetName());
+  line(0,text);
+  if (job.picking() && !confirm) {
+    for(unsigned i=(selected/6)*6;i<file_count && i<(selected/6)*6+6;i++) {
+      snprintf(text,sizeof(text),"%c %s",i==selected?'>':' ',files[i]);line(20+14*(i%6),text);
+    }
+    buttonLabels(114,"USER: select","BOOT: next/hold exit");
+  } else {
+    snprintf(text,sizeof(text),"%s HSM-%u  %u hops  ID %02X%02X%02X%02X",
+             job.automatic()?"Auto":"Manual",job.activeMode(),job.hops(),
+             job.destination()[0],job.destination()[1],job.destination()[2],job.destination()[3]);
+    line(18,text);
+    if(file_count)line(36,files[selected]);
+    if (job.picking()) {
+      snprintf(text,sizeof(text),"Image board %u   %u bytes",unsigned(info.board),unsigned(info.size));line(54,text);
+      line(74,job.continuousMode() ? "Continuous LoRaOTA" : "Segmented LoRaOTA");
+      line(91,"Install this image on the target?");
+      buttonLabels(114,"USER hold: update","BOOT: back");
+    } else {
+      job.status(text,local); line(58,text);
+      buttonLabels(114,job.result() ? "USER: return" : "","BOOT hold: stop");
+    }
+  }
+  display.endFrame(); last=millis();
+}
+#endif
 static void paint() {
   // Throttle from refresh completion: e-paper work blocks the sender loop.
   display.turnOn();display.startFrame();display.setTextSize(1);display.setColor(UIColor::primary_txt);
@@ -187,7 +270,7 @@ static void paint() {
   line(0,text);
   switch(screen) {
     case Screen::Home:
-      for(unsigned i=0;i<7;++i){snprintf(text,sizeof(text),"%c %s%s",home==i?'>':' ',items[i],i==4?(fsk_enabled?": ON":": OFF"):"");line(17+11*i,text);}
+      for(unsigned i=0;i<menuSize;++i){snprintf(text,sizeof(text),"%c %s%s",home==i?'>':' ',items[i],i==4?(fsk_enabled?": ON":": OFF"):"");line(16+(menuSize==8?10:11)*i,text);}
       line(99,notice);buttonLabels(114,"USER: select","BOOT: next");break;
     case Screen::Targets: case Screen::Saved: {
       unsigned count=screen==Screen::Targets?seen_count:entry_count;
@@ -355,7 +438,7 @@ static void events(Button::Event next,Button::Event select) {
     return;
   }
   if(screen==Screen::Files){if(next==Button::Short&&file_count)selected=(selected+1)%file_count;else if(select==Button::Short)chooseFile();return;}
-  if(next==Button::Short)home=(home+1)%7;
+  if(next==Button::Short)home=(home+1)%menuSize;
   if(select==Button::Short){selected=0;notice[0]=0;switch(home){
     case 0:seen_count=0;if(transport.begin(frequency))screen=Screen::Targets;else message("Radio setup failed");break;
     case 1:screen=Screen::Saved;break;
@@ -366,11 +449,31 @@ static void events(Button::Event next,Button::Event select) {
       else message("FSK setting not saved");break;
     case 5:screen=Screen::Format;break;
     case 6:leave_pending=true;requested_at=millis();break;
+#ifdef HSM_OTA_CONTROLLER
+    case 7:
+      if (!hsmController.menuReady()) { message("First run hsm route <target>"); break; }
+      // Restore the ordinary mesh before starting far-end commissioning.
+      image.close();
+      if (!restoreRadio()) { message("Mesh restore failed"); break; }
+      enabled=have_session=false; memset(&session,0,sizeof(session));
+      if (!startHsmMenu()) hsmController.reject("Check HSM route and settings");
+      if (restore_ui) restore_ui();
+      break;
+#endif
   }}
 }
 void begin(NodePrefs* p,void (*restoreUI)()) {
   prefs=p;restore_ui=restoreUI;
   nv_ready=nv.begin("lora-sender",false);
+#ifdef HSM_OTA_CONTROLLER
+  hsm::live::RouteSettings stored;
+  size_t bytes=nv_ready ? nv.getBytesLength("hsm-route") : 0;
+  if (bytes && (bytes!=sizeof(stored) ||
+      nv.getBytes("hsm-route",&stored,sizeof(stored))!=sizeof(stored))) stored.format=0;
+  hsmController.configure([](const hsm::live::RouteSettings& s) {
+    return nv_ready && nv.putBytes("hsm-route",&s,sizeof(s))==sizeof(s);
+  },stored);
+#endif
   fsk_enabled=nv_ready&&nv.getBool("fsk",false);
   if(nv_ready&&nv.getBytesLength("sessions")==sizeof(entries))nv.getBytes("sessions",entries,sizeof(entries));
   for(unsigned i=0;i<MAX_SESSIONS;++i)if(validEntry(entries[i]))entries[entry_count++]=entries[i];
@@ -457,6 +560,7 @@ void loop(bool quiet) {
       else if(!notice[0])message("Companion paused; USB CLI available");
     }else return;
   }else events(next,select);
+  if (!enabled) return;
   if(leave_pending&&uint32_t(now-requested_at)>500){
     leave_pending=false;image.close();
     if(restoreRadio()){enabled=false;have_session=false;memset(&session,0,sizeof(session));if(restore_ui)restore_ui();return;}

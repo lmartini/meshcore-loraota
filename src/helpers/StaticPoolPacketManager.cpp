@@ -76,6 +76,9 @@ StaticPoolPacketManager::StaticPoolPacketManager(int pool_size): unused(pool_siz
 }
 
 mesh::Packet* StaticPoolPacketManager::allocNew() {
+#if defined(HSM_REPEATER) || defined(HSM_COMPANION)
+  if (!unused.count()) ++lost;
+#endif
   return unused.removeByIdx(0);  // just get first one (returns NULL if empty)
 }
 
@@ -89,6 +92,9 @@ void StaticPoolPacketManager::free(mesh::Packet* packet) {
 void StaticPoolPacketManager::queueOutbound(mesh::Packet* packet, uint8_t priority, uint32_t scheduled_for) {
   if (packet == NULL) return;
   if (!send_queue.add(packet, priority, scheduled_for)) {
+#if defined(HSM_REPEATER) || defined(HSM_COMPANION)
+    ++lost;
+#endif
     MESH_DEBUG_PRINTLN("queueOutbound: send queue full, dropping packet");
     free(packet);
   }
@@ -121,6 +127,9 @@ mesh::Packet* StaticPoolPacketManager::removeOutboundByIdx(int i) {
 void StaticPoolPacketManager::queueInbound(mesh::Packet* packet, uint32_t scheduled_for) {
   if (packet == NULL) return;
   if (!rx_queue.add(packet, 0, scheduled_for)) {
+#if defined(HSM_REPEATER) || defined(HSM_COMPANION)
+    ++lost;
+#endif
     MESH_DEBUG_PRINTLN("queueInbound: rx queue full, dropping packet");
     free(packet);
   }

@@ -375,7 +375,7 @@ void setup() {
 // Remove network interfaces from dispatch as well as disconnecting them.
 // This prevents interface_manager.enable() from re-enabling them during OTA.
 static void updateOtaCompanionInterfaces() {
-#ifndef MESHCORE_NRF_CLI_OTA // Keep BLE available for local CLI control.
+#if !defined(MESHCORE_NRF_CLI_OTA) && !defined(HSM_V4_OTA) // CLI senders retain their local control link.
   static bool suspended = false;
 #ifdef BLE_PIN_CODE
   static bool ble_registered = false, ble_enabled = false;
@@ -420,6 +420,9 @@ static void updateOtaCompanionInterfaces() {
 // Called from loop() and from the display busy hook, so both always run the same set.
 static void loopCore() {
   the_mesh.loop();
+#ifdef HSM_COMPANION
+  if (the_mesh.hsmBusy()) { interface_manager.loop(); return; }
+#endif
   interface_manager.loop();
 #ifdef MESHCORE_LORA_OTA_COMPANION
   if (!companion_ota::active()) sensors.loop();
@@ -450,6 +453,15 @@ void loop() {
   if (!companion_ota::active()) connection_mode::loop();
 #endif
   loopCore();
+#ifdef HSM_COMPANION
+  if (the_mesh.hsmBusy()) {
+    rtc_clock.tick(); board.loop();
+#ifdef HAS_EXTERNAL_WATCHDOG
+    external_watchdog.loop();
+#endif
+    return;
+  }
+#endif
 #ifdef MESHCORE_LORA_OTA_COMPANION
   companion_ota::loop(the_mesh.radioQuiescent());
   updateOtaCompanionInterfaces();

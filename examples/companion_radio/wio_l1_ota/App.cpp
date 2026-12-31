@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: MIT
 #include "../lora_ota/App.h"
 #include "Port.h"
+#ifdef HSM_FILE_SOURCE
+#include "../lora_ota/Compact.h"
+#endif
 #include "../lora_ota/Sessions.h"
 #include "../lora_ota/SessionCache.h"
 #include "../lora_ota/TransferClock.h"
@@ -57,7 +60,7 @@ public:
   void close(){file.close();bytes=0;}
   uint32_t size()const override{return bytes;}
   bool read(uint32_t o,uint8_t* b,size_t n)override{
-    return storage.local()&&file&&o<=bytes&&n<=bytes-o&&file.seekSet(o)&&file.read(b,n)==int(n);
+    return storage.local()&&file&&o<=bytes&&n<=bytes-o&&(file.curPosition()==o||file.seekSet(o))&&file.read(b,n)==int(n);
   }
 } image;
 class SharedRadio: public Transport {
@@ -159,6 +162,10 @@ static void scanFiles() {
   }dir.close();
   qsort(files,file_count,sizeof(files[0]),[](const void* a,const void* b){return strcasecmp((const char*)a,(const char*)b);});
 }
+#ifdef HSM_FILE_SOURCE
+static bool upload_active=false;
+#include "../lora_ota/Compact.inc"
+#endif
 static constexpr unsigned LIST_ROWS=4;
 // paint() uses the OLED's fixed 6-pixel character cells at text size 1.
 // getTextWidth() measures wrapped bounds, so a long string can appear to fit.
@@ -382,6 +389,9 @@ void begin(NodePrefs* p,void (*restoreUI)()) {
   up_button.update(digitalRead(JOYSTICK_UP)==LOW,millis());back_button.update(digitalRead(JOYSTICK_LEFT)==LOW,millis());
   menu_button.update(digitalRead(PIN_BACK_BTN)==LOW,millis());
   storage.begin();scanFiles();
+#ifdef HSM_FILE_SOURCE
+  compactBegin();
+#endif
 }
 const char* notification(){return notice;}
 bool active(){return enabled;}
@@ -411,6 +421,10 @@ void receivedReply(const uint8_t peer[32],const char* name,const char* text) {
 }
 bool command(const char* text,char* reply,size_t cap) {
   if(strncmp(text,"ota ",4))return false;
+#ifdef HSM_FILE_SOURCE
+  if (imageAdmin(text,reply,cap)) return true;
+  if (upload_active) { snprintf(reply,cap,"ERR upload active"); return true; }
+#endif
   if(sharingCommand(text,reply,cap))return true;
   const char* result="Use ota sender [MHz], companion, status, targets, target N, freq MHz, cancel, forget all";
   if(!strcmp(text,"ota status")){
@@ -449,6 +463,9 @@ void loop(bool quiet) {
   auto right=right_button.update(digitalRead(JOYSTICK_RIGHT)==LOW,now);
   auto menu=menu_button.update(digitalRead(PIN_BACK_BTN)==LOW,now);
   if(!enabled){
+#ifdef HSM_FILE_SOURCE
+    if (upload_active) return;
+#endif
     if(menu==Button::Long)requestEnter();
     if(enter_pending&&uint32_t(now-requested_at)>30000){enter_pending=false;message("Mesh TX busy; sender entry cancelled");}
     if(enter_pending&&quiet&&uint32_t(now-requested_at)>500){

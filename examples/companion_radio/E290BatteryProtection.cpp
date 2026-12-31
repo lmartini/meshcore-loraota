@@ -127,6 +127,18 @@ void beforeBoardBegin() {
 
 #ifdef E290_REPEATER
 bool confirming() { return guard.confirming(); }
+#ifdef HSM_REPEATER
+bool hsmHealthy() {
+  static uint32_t last=0;
+  static bool ok=false;
+  if (!last || millis()-last>=5000) {
+    const auto r=guard.sample();
+    ok=r.mv>=r.limits.warning_mv && r.mv<=(r.external ? 26000 : 5000);
+    last=millis();
+  }
+  return ok && !guard.confirming();
+}
+#endif
 #endif
 void poll() {
   if (!guard.poll()) return;

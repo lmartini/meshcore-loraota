@@ -17,3 +17,12 @@ void receivedSessionChannel(uint8_t channel,const char* text);
 void sentCommand(const uint8_t peer[32],const char* text);
 void receivedReply(const uint8_t peer[32],const char* name,const char* text);
 }
+
+#ifdef HSM_OTA_CONTROLLER
+namespace hsm { namespace live { class TransferCLI; } }
+namespace companion_ota {
+#if defined(HSM_FILE_SOURCE) || defined(HSM_V4_OTA)
+bool uploading();
+#endif
+void hsmPanel(hsm::live::TransferCLI&); }
+#endif

@@ -24,6 +24,37 @@ void setFlag(void) {
   state |= STATE_INT_READY;
 }
 
+#if defined(HSM_REPEATER) || defined(HSM_COMPANION)
+bool RadioLibWrapper::hsmIdle() {
+  return state==STATE_RX && !isReceivingPacket() && state==STATE_RX;
+}
+
+bool RadioLibWrapper::hsmDetach() {
+  if (!hsmIdle()) return false;
+  if (_radio->standby()!=RADIOLIB_ERR_NONE) {
+    if (state==STATE_RX) state=STATE_IDLE; // force RX restart on next dispatch
+    return false;
+  }
+  if (state & STATE_INT_READY) return false; // preserve packet that raced standby
+  _radio->clearPacketReceivedAction();
+  if (state & STATE_INT_READY) {
+    _radio->setPacketReceivedAction(setFlag);
+    return false;
+  }
+  state=STATE_IDLE;
+  return true;
+}
+
+bool RadioLibWrapper::hsmResume() {
+  _radio->setPacketReceivedAction(setFlag);
+  state=STATE_RX;
+  if (_radio->startReceive()==RADIOLIB_ERR_NONE) return true;
+  _radio->clearPacketReceivedAction();
+  state=STATE_IDLE;
+  return false;
+}
+
+#endif
 void RadioLibWrapper::begin() {
   _radio->setPacketReceivedAction(setFlag);  // this is also SentComplete interrupt
   _preamble_sf = getSpreadingFactor();

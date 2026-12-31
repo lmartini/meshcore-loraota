@@ -38,7 +38,13 @@ SimpleMeshTables tables;
 
 MyMesh the_mesh(board, radio_driver, *new ArduinoMillis(), fast_rng, rtc_clock, tables);
 
+#ifdef HSM_REPEATER
+// Accept 51 full precision centers locally. Existing commands retain their limits.
+static char command[600];
+static bool discardLongLine=false;
+#else
 static char command[160];
+#endif
 #ifdef ETHERNET_ENABLED
 static char ethernet_command[160];
 #endif
@@ -269,15 +275,35 @@ void loop() {
     if (c != '\n') {
       command[len++] = c;
       command[len] = 0;
+#ifdef HSM_REPEATER
+      // Do not echo credentials. Accept the optional CLI prefix and indentation.
+      const char* visible=command;
+      while (*visible==' ') ++visible;
+      if (strlen(visible)>=3 && visible[2]=='|') visible+=3;
+      if (!strncmp(visible,"set ",4)) {
+        visible+=4;
+        while (*visible==' ') ++visible;
+      }
+      if (!discardLongLine && strncmp(visible,"hsm.password",12) && strncmp(visible,"hsm ",4)) Serial.print(c);
+#else
       Serial.print(c);
+#endif
     }
     if (c == '\r') break;
   }
+#ifdef HSM_REPEATER
+  if (len==sizeof(command)-1 && command[len-1]!='\r') discardLongLine=true;
+  if (discardLongLine) {
+    if (len && command[len-1]=='\r') { discardLongLine=false; Serial.println("ERR line too long"); }
+    command[0]=0;
+    len=0;
+  }
+#else
   if (len == sizeof(command)-1) {  // buffer full: treat as a completed line
     command[sizeof(command)-2] = '\r';  // place end-of-line marker inside the buffer
     command[sizeof(command)-1] = 0;     // keep the buffer NUL-terminated
   }
-
+#endif
   if (len > 0 && command[len - 1] == '\r') {  // received complete line
     Serial.print('\n');
     command[len - 1] = 0;  // replace newline with C string null terminator
@@ -288,13 +314,21 @@ void loop() {
       the_mesh.handleCommand(0, command, reply);
     }
 #else
+#ifdef HSM_REPEATER
+    if (len>=160 && strncmp(command,"set hsm.freq ",13)) strcpy(reply,"ERR line too long");
+    else
+#endif
     the_mesh.handleCommand(0, command, reply);  // NOTE: there is no sender_timestamp via serial!
 #endif
     if (reply[0]) {
       Serial.print("  -> "); Serial.println(reply);
     }
 
+#ifdef HSM_REPEATER
+    memset(command,0,sizeof(command));
+#else
     command[0] = 0;  // reset command buffer
+#endif
   }
 
 #ifdef E290_REPEATER
@@ -334,6 +368,15 @@ void loop() {
 #endif
 
   the_mesh.loop();
+#ifdef HSM_REPEATER
+  if (the_mesh.hsmOwnsRadio()) {
+    rtc_clock.tick();
+#ifdef HAS_EXTERNAL_WATCHDOG
+    external_watchdog.loop();
+#endif
+    return;
+  }
+#endif
   sensors.loop();
 #ifdef DISPLAY_CLASS
 #ifdef XIAO_S3_EXPANSION_OLED

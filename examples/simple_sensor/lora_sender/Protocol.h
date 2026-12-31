@@ -61,6 +61,14 @@ public:
   void tick(Transport& radio);
   void cancel();
   void allowFSK(bool enabled) { if(!active())allow_fsk_=enabled; }
+  // HSM only, between leases after a durable block and receiver idle
+  // fallback. Retain the transfer, CONFIG sequence, offset and speed ceiling.
+  bool resumeAfterIdle() {
+    if(state_!=State::Data || waiting() || !offset_) return false;
+    level_=clean_=retry_events_=0;
+    fast_start_done_=progress_clock_started_=false;
+    return true;
+  }
   bool probingFSK() const { return link_phase_==4; }
   bool active() const { return state_==State::Begin || state_==State::Data || state_==State::End; }
   bool waiting() const { return waiting_ || link_phase_!=0; }

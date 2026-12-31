@@ -6,6 +6,9 @@ void beforeBoardBegin();
 void poll();
 #ifdef E290_REPEATER
 bool confirming();
+#ifdef HSM_REPEATER
+bool hsmHealthy();
+#endif
 #endif
 void radioFailed();
 bool command(const char* text, char* reply, size_t capacity);

@@ -35,6 +35,11 @@ public:
     n_recv = n_sent = n_recv_errors = 0;
   }
 
+#if defined(HSM_REPEATER) || defined(HSM_COMPANION)
+  bool hsmIdle();
+  bool hsmDetach();
+  bool hsmResume();
+#endif
   void begin() override;
   virtual void powerOff() { _radio->sleep(); }
   int recvRaw(uint8_t* bytes, int sz) override;

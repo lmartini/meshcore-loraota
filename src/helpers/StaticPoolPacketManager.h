@@ -23,6 +23,10 @@ public:
 
 class StaticPoolPacketManager : public mesh::PacketManager {
   PacketQueue unused, send_queue, rx_queue;
+#if defined(HSM_REPEATER) || defined(HSM_COMPANION)
+  uint32_t lost=0;
+  uint32_t hsmDrops() const override { return lost; }
+#endif
 
 public:
   StaticPoolPacketManager(int pool_size);

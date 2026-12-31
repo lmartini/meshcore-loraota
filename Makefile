@@ -75,9 +75,47 @@ $(eval $(call FIRMWARE_TARGET,LilyGo_T-Echo_Card_companion_ble_ota,zip,LilyGo_T-
 $(eval $(call FIRMWARE_TARGET,ThinkNode_M1_companion_ble_ota,zip,ThinkNode_M1_companion_ble_ota_$(COMPANION_VERSION)))
 $(eval $(call FIRMWARE_TARGET,ProMicro_E22_900M33S_repeater,zip,ProMicro_E22_900M33S_repeater-$(REPEATER_VERSION),bin))
 $(eval $(call FIRMWARE_TARGET,SenseCap_Solar_repeater_loraota,zip,SenseCap_Solar_repeater_loraota_$(REPEATER_VERSION),bin))
+
+# HSM builds use the same version strings for filenames and device reports.
+hsm_version = $(shell awk -F '[[:space:]=]+' '$$1 == "$(1)" { print $$2; exit }' hsm/platformio.ini)
+HSM_REPEATER_VERSION := $(call hsm_version,repeater)
+HSM_COMPANION_VERSION := $(call hsm_version,companion)
+ifneq ($(words $(HSM_REPEATER_VERSION) $(HSM_COMPANION_VERSION)),2)
+$(error Missing HSM versions in hsm/platformio.ini)
+endif
+
+HSM_REPEATER_ZIP := RAK_4631_hsm_repeater
+HSM_REPEATER_BIN := Heltec_E290_hsm_repeater Heltec_E290_2W_hsm_repeater
+HSM_REPEATERS := $(HSM_REPEATER_ZIP) $(HSM_REPEATER_BIN)
+HSM_COMPANION_BIN := Heltec_E290_hsm_companion_ble_wifi_ota \
+  heltec_v4_hsm_companion_radio_wifi \
+  Heltec_E290_2W_hsm_companion_ble_wifi_ota
+HSM_COMPANION_ZIP := WioTrackerL1Pro_hsm_companion_ble_ota \
+  LilyGo_T-Echo_Card_hsm_companion_ble_ota \
+  ThinkNode_M1_hsm_companion_ble_ota
+HSM_COMPANIONS := $(HSM_COMPANION_BIN) $(HSM_COMPANION_ZIP)
+HSM_ENVS := $(HSM_REPEATERS) $(HSM_COMPANIONS)
+
+$(foreach e,$(HSM_REPEATER_BIN),$(eval $(call FIRMWARE_TARGET,$(e),bin,$(e)_$(HSM_REPEATER_VERSION))))
+$(foreach e,$(HSM_REPEATER_ZIP),$(eval $(call FIRMWARE_TARGET,$(e),zip,$(e)-$(HSM_REPEATER_VERSION),bin)))
+$(foreach e,$(HSM_COMPANION_BIN),$(eval $(call FIRMWARE_TARGET,$(e),bin,$(e)_$(HSM_COMPANION_VERSION))))
+$(foreach e,$(HSM_COMPANION_ZIP),$(eval $(call FIRMWARE_TARGET,$(e),zip,$(e)_$(HSM_COMPANION_VERSION))))
+
+.PHONY: hsm hsm-repeater hsm-companion install-hsm clean-hsm
+hsm: hsm-repeater hsm-companion
+hsm-repeater: $(HSM_REPEATERS)
+hsm-companion: $(HSM_COMPANIONS)
+install-hsm: $(addprefix install-,$(HSM_ENVS))
+clean-hsm: $(addprefix clean-,$(HSM_ENVS))
+
 help:
 	@printf '%s\n' \
-	  'make                  Build all 16 environments' \
+	  'make                  Build all $(words $(RELEASE_ITEMS)) environments' \
+	  'make hsm              Build HSM repeater and companion images' \
+	  'make hsm-repeater     Build HSM repeaters only' \
+	  'make hsm-companion    Build HSM management companions only' \
+	  'make install-hsm      Build and install HSM images only' \
+	  'make clean-hsm        Clean just the HSM builds' \
 	  'make install          Build and install all release files' \
 	  'make <environment>    Build one environment' \
 	  'make install-<environment>  Build and install one environment' \
@@ -87,12 +125,16 @@ help:
 	  'Default install directory: ../../firmware' \
 	  'make release-build RELEASE_TAG=TAG     Clean-build and stage selected images' \
 	  'make release-build-companion RELEASE_TAG=TAG  Stage companion images only' \
+	  'make release-build-hsm RELEASE_TAG=TAG  Stage HSM images only' \
 	  'make release-publish RELEASE_TAG=TAG   Upload staged images and publish release' \
 	  'Release directory: $(RELEASE_DIR)/TAG; repository: $(RELEASE_REPO)' \
 	  'See docs/firmware-releases.md before publishing'
 
 # Deliberately separate: normal builds/installs never publish to GitHub.
-.PHONY: release-build release-build-companion release-publish
+.PHONY: release-build release-build-companion release-build-hsm release-publish
+release-build-hsm: RELEASE_ITEMS := $(filter $(addsuffix |%,$(HSM_ENVS)),$(RELEASE_ITEMS))
+release-build-hsm: release-build
+
 # Reuse the full release pipeline, selecting only companion environments.
 release-build-companion: RELEASE_ITEMS := $(foreach item,$(RELEASE_ITEMS),$(if $(findstring _companion_,$(firstword $(subst |, ,$(item)))),$(item)))
 release-build-companion: release-build

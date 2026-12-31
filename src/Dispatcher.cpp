@@ -302,6 +302,11 @@ void Dispatcher::checkSend() {
       return;
     }
   }
+#if defined(HSM_REPEATER) || defined(HSM_COMPANION)
+  // After CAD, before removing any queued packet. A full queue can survive
+  // the service boundary. Surveys require a completely empty queue.
+  if (!hsmRadio.admit(_ms->getMillis(),est_airtime)) return;
+#endif
   cad_busy_start = 0;  // reset busy state
 
   outbound = _mgr->getNextOutbound(_ms->getMillis());

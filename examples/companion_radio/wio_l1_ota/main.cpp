@@ -52,7 +52,11 @@ void setup(){
   board.onBootComplete();
 }
 void loop(){
-  the_mesh.loop();interface_manager.loop();
+  the_mesh.loop();
+#ifdef HSM_COMPANION
+  if(the_mesh.hsmBusy()){interface_manager.loop();rtc_clock.tick();board.loop();return;}
+#endif
+  interface_manager.loop();
   companion_ota::loop(the_mesh.radioQuiescent());updateCompanionInterface();
   if(!companion_ota::active()){sensors.loop();ui_task.loop();}
   rtc_clock.tick();board.loop();

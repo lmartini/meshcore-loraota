@@ -101,6 +101,9 @@ public:
   MyMesh(mesh::Radio &radio, mesh::RNG &rng, mesh::RTCClock &rtc, SimpleMeshTables &tables, DataStore& store);
 
   void begin();
+#ifdef HSM_COMPANION
+  bool hsmBusy() const;
+#endif
   void startInterface(BaseSerialInterface &serial);
   void setListener(MeshEventListener* listener) { _listener = listener; }
 
@@ -226,7 +229,7 @@ private:
   }
 
   void checkCLIRescueCmd();
-  bool handleCommand(const char* text, uint32_t sender_timestamp, char* reply);
+  bool handleCommand(const char* text, uint32_t sender_timestamp, char* reply, bool remote=false);
   void checkSerialInterface();
   bool isValidClientRepeatFreq(uint32_t f) const;
 
@@ -250,7 +253,7 @@ private:
   bool _iter_started;
   bool _cli_rescue;
   bool send_unscoped;   // force un-scoped flood (instead of using send_scope)
-#ifdef MESHCORE_LORA_OTA_COMPANION
+#if defined(MESHCORE_LORA_OTA_COMPANION) || defined(HSM_COMPANION)
   char cli_command[192]; // Complete versioned session import token plus command.
 #else
   char cli_command[80];

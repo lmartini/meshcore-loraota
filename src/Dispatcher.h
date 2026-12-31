@@ -3,6 +3,9 @@
 #include <MeshCore.h>
 #include <Identity.h>
 #include <Packet.h>
+#if defined(HSM_REPEATER) || defined(HSM_COMPANION)
+#include <radio/Ownership.h>
+#endif
 #include <Utils.h>
 #include <string.h>
 
@@ -94,6 +97,9 @@ public:
   virtual int getOutboundCount(uint32_t now) const = 0;
   virtual int getOutboundTotal() const = 0;
   virtual int getFreeCount() const = 0;
+#if defined(HSM_REPEATER) || defined(HSM_COMPANION)
+  virtual uint32_t hsmDrops() const { return 0; }
+#endif
   virtual Packet* getOutboundByIdx(int i) = 0;
   virtual Packet* removeOutboundByIdx(int i) = 0;
   virtual void queueInbound(Packet* packet, uint32_t scheduled_for) = 0;
@@ -134,6 +140,10 @@ class Dispatcher {
   void updateTxBudget();
 
 protected:
+#if defined(HSM_REPEATER) || defined(HSM_COMPANION)
+  hsm::Ownership hsmRadio;
+  bool hsmTransmitting() const { return outbound!=nullptr; }
+#endif
   PacketManager* _mgr;
   Radio* _radio;
   MillisecondClock* _ms;

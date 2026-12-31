@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local companion CLI and verified image uploader over USB text or BLE (0037)."""
+"""Local companion CLI and verified image uploader over local BLE, TCP or USB text."""
 import argparse,asyncio,hashlib,re,sys,time
 from pathlib import Path
 RX='6e400002-b5a3-f393-e0a9-e50e24dcca9e'
@@ -45,6 +45,28 @@ class BLE:
         await self.client.write_gatt_char(self.rx,frame,response=False)
         return await asyncio.wait_for(self.queue.get(),timeout)
     async def close(self):await self.client.disconnect()
+class TCP:
+    async def connect(self,host,port):
+        self.reader,self.writer=await asyncio.wait_for(asyncio.open_connection(host,port),15)
+    async def reply(self):
+        while True:
+            header=await self.reader.readexactly(3)
+            length=int.from_bytes(header[1:],"little")
+            if header[0]!=ord(">") or not 1<=length<=256:
+                raise ValueError("Invalid companion TCP header")
+            data=await self.reader.readexactly(length)
+            if data[0]==29:
+                return data[1:].decode("utf-8",errors="replace").rstrip(chr(0))
+    async def command(self,text,timeout=60):
+        frame=bytes([66])+text.encode("ascii")
+        if len(frame)>175:raise ValueError("Command exceeds companion frame limit")
+        self.writer.write(b"<"+len(frame).to_bytes(2,"little")+frame)
+        await self.writer.drain()
+        return await asyncio.wait_for(self.reply(),timeout)
+    async def close(self):
+        self.writer.close()
+        await self.writer.wait_closed()
+
 async def put(link,path,name):
     data=path.read_bytes()
     if not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]{0,43}\.bin',name,re.I) or '..' in name:
@@ -75,7 +97,8 @@ async def put(link,path,name):
         raise RuntimeError(f'{reply}; image verification failed: {check}')
     print('Verified on device:',name)
 async def run(args):
-    link=USB(args.port) if args.port else BLE()
+    link=USB(args.port) if args.port else TCP() if args.tcp else BLE()
+    if args.tcp:await link.connect(args.tcp,args.tcp_port)
     if args.ble:await link.connect(args.ble)
     try:
         if args.upload:await put(link,Path(args.upload),args.name or Path(args.upload).name)
@@ -90,6 +113,8 @@ async def run(args):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     g=p.add_mutually_exclusive_group(required=True);g.add_argument('--port');g.add_argument('--ble')
+    g.add_argument('--tcp',metavar='HOST',help='Companion IP on a trusted LAN')
+    p.add_argument('--tcp-port',type=int,default=5000)
     g=p.add_mutually_exclusive_group();g.add_argument('--upload');g.add_argument('--command')
     p.add_argument('--name',help='destination filename for --upload')
     try:asyncio.run(run(p.parse_args()))

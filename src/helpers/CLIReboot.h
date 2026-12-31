@@ -47,4 +47,7 @@ class CLIReboot {
     return pending_ && uint32_t(now - started_) >= 5000u;
   }
   bool resetsClock() const { return reset_clock_; }
+#ifdef HSM_REPEATER
+  bool pending() const { return pending_; }
+#endif
 };
