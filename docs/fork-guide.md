@@ -18,7 +18,8 @@ every board has completed hardware testing.
 | Wio Tracker L1 Pro sender | `WioTrackerL1Pro_companion_ble_ota` |
 | T-Echo Card CLI sender | `LilyGo_T-Echo_Card_companion_ble_ota` |
 | ThinkNode M1 CLI/display sender | `ThinkNode_M1_companion_ble_ota` |
-| XIAO S3 WIO sensor/repeater | `Xiao_S3_WIO_sensor`, `Xiao_S3_WIO_repeater` |
+| XIAO S3 WIO LoRaOTA receivers | `Xiao_S3_WIO_sensor_loraota`, `Xiao_S3_WIO_repeater_loraota` |
+| SenseCAP Solar LoRaOTA receiver | `SenseCap_Solar_repeater_loraota` |
 
 Check the variant INI before choosing additional receiver environments (including
 SenseCAP Solar and ESP32 OTA configurations). ESP32 OTA uses application/partition

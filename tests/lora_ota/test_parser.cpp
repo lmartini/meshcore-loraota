@@ -11,6 +11,8 @@ int main() {
   uint32_t hz, seconds;
   assert(lota_parse_command("start loraota 912.000 600", &hz, &seconds));
   assert(hz == 912000000 && seconds == 600);
+  assert(lota_parse_command("start loraota 915.5 300", &hz, &seconds));
+  assert(hz == 915500000 && seconds == 300);
   assert(lota_parse_command("start loraota 863 10", &hz, &seconds));
   assert(hz == 863000000 && seconds == 10);
   assert(lota_parse_command("start loraota 928.000000 3600", &hz, &seconds));

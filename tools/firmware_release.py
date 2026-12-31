@@ -13,6 +13,15 @@ import sys
 import tempfile
 import zipfile
 
+# Imports must not create untracked files during clean release builds.
+if __name__ == '__main__':
+    sys.dont_write_bytecode = True
+
+if __package__:
+    from .check_loraota import check_image, expected_board
+else:
+    from check_loraota import check_image, expected_board
+
 
 def run(*args, capture=False):
     return subprocess.run(list(map(str, args)), check=True, text=True,
@@ -45,18 +54,20 @@ def check_tag(tag):
     run('git', 'check-ref-format', 'refs/tags/' + tag)
 
 
+def application_bytes(image):
+    if image.suffix != '.zip':
+        return image.read_bytes()
+    with zipfile.ZipFile(image) as archive:
+        require(archive.namelist().count('firmware.bin') == 1,
+                f'{image.name} must contain exactly one firmware.bin')
+        return archive.read('firmware.bin')
+
+
 def check_receiver_version(env, stem, image):
     if '_hsm_' in env:
         version = re.search(r'(v[0-9.]+-(?:HSMv1|hsm)-v[0-9.]+)$', stem)
         require(version, f'{env}: missing HSM version in {stem}')
-        if image.suffix == '.zip':
-            with zipfile.ZipFile(image) as archive:
-                require(archive.namelist().count('firmware.bin') == 1,
-                        f'{image.name} must contain exactly one firmware.bin')
-                data = archive.read('firmware.bin')
-        else:
-            data = image.read_bytes()
-        require(version[1].encode('ascii') + b'\x00' in data,
+        require(version[1].encode('ascii') + b'\x00' in application_bytes(image),
                 f'{env}: {image.name} does not contain expected firmware version {version[1]}')
         return
     # COMPANION_VERSION is independent. Receiver filenames carry the embedded
@@ -69,7 +80,7 @@ def check_receiver_version(env, stem, image):
     expected = version[1]
     if env == 'RAK_4631_sensor':
         expected = expected.replace('-LoraOTA-', '-RAK4631-Sensor-IO-')
-    require(expected.encode('ascii') + b'\x00' in image.read_bytes(),
+    require(expected.encode('ascii') + b'\x00' in application_bytes(image),
             f'{env}: {image.name} does not contain expected firmware version {expected}')
 
 
@@ -86,6 +97,7 @@ def build(args, destination):
         require(ext in ('bin', 'zip') and extract in ('', 'bin') and
                 (not extract or ext == 'zip'), 'Invalid artifact specification.')
         require(bool(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', stem)), 'Invalid image filename.')
+        expected_board(env)  # Reject a plain environment before starting a long build.
         require(env not in environments, 'Duplicate environment.')
         environments.add(env)
         names = [stem + '.' + ext] + ([stem + '.bin'] if extract else [])
@@ -117,6 +129,9 @@ def build(args, destination):
                 print(f'WARNING: failed to build {env}, excluded from release.', file=sys.stderr)
                 continue
             require(source.is_file() and source.stat().st_size > 0, f'Missing/empty {source}')
+            # Verify the actual application before packaging. A version label
+            # alone can also appear in firmware that has no receiver.
+            check_image(env, source)
             target = stage / (stem + '.' + ext)
             shutil.copyfile(source, target)
             outputs = [target]
@@ -135,6 +150,18 @@ def build(args, destination):
                 artifacts.append({'environment': env, 'file': target.name,
                                   'bytes': target.stat().st_size, 'sha256': digest(target)})
         require(clean_commit() == commit, 'Source changed during release build; discard this build.')
+        guide = getattr(args, 'guide', None)
+        if guide:
+            source = Path(guide)
+            require(source.is_file() and not source.is_symlink(), 'Missing or unsafe user guide')
+            pdf = stage / 'HSMv1-User-Guide.pdf'
+            require(not pdf.exists(), 'Duplicate guide')
+            shutil.copyfile(source, pdf)
+            data = pdf.read_bytes()
+            require(data.startswith(b'%PDF-') and b'%%EOF' in data[-2048:] and
+                    digest(source) == digest(pdf), 'Invalid, incomplete or changed user guide')
+            artifacts.append(dict(environment='documentation', kind='user-guide',
+                                  file=pdf.name, bytes=len(data), sha256=digest(pdf)))
         manifest = {'schema': 1, 'tag': args.tag, 'repository': args.repo,
                     'commit': commit, 'built_utc': datetime.now(timezone.utc).isoformat(),
                     'platformio': pio_version, 'artifacts': artifacts}
@@ -152,6 +179,9 @@ def build(args, destination):
         notes += [f"| `{a['environment']}` | `{a['file']}` |" for a in artifacts]
         notes += ['', 'Verify downloaded assets with `sha256sum -c SHA256SUMS.txt`.',
                   'See the tagged source documentation for installation and recovery.']
+        if guide:
+            url = f'https://github.com/{args.repo}/releases/download/{args.tag}/{pdf.name}'
+            notes[2:2] = [f'[HSMv1 user guide (PDF)]({url})', '']
         if unavailable:
             notes += ['', '## Excluded configurations', '',
                       'These extended HSM builds failed. No images are supplied for them.', '']
@@ -165,7 +195,7 @@ def build(args, destination):
         files = sorted(stage.iterdir())
         (stage / 'SHA256SUMS.txt').write_text(''.join(f'{digest(p)}  {p.name}\n' for p in files))
         stage.rename(destination)
-        print(f'Ready: {destination} ({len(artifacts)} firmware assets). Nothing uploaded.')
+        print(f'Ready: {destination} ({len(artifacts)} assets). Nothing uploaded.')
     except BaseException:
         shutil.rmtree(stage, ignore_errors=True)
         raise
@@ -194,6 +224,8 @@ def verify(directory):
     for a in manifest['artifacts']:
         require(checks[a['file']] == a['sha256'] and
                 (directory / a['file']).stat().st_size == a['bytes'], 'Manifest checksum/size mismatch.')
+        if a['file'].endswith(('.bin', '.zip')):
+            check_image(a['environment'], directory / a['file'])
     return manifest
 
 
@@ -244,6 +276,7 @@ def main():
     parser.add_argument('--directory', required=True)
     parser.add_argument('--pio', default='pio')
     parser.add_argument('--gh', default='gh')
+    parser.add_argument('--guide', help='Stage one HSMv1 user guide PDF')
     parser.add_argument('--optional-hsm', action='append', default=[])
     parser.add_argument('--item', action='append', default=[])
     args = parser.parse_args()

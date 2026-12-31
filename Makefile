@@ -11,7 +11,7 @@ SHELL := /bin/sh
 PIO ?= $(HOME)/.venvs/meshcore/bin/pio
 INSTALL_DIR ?= ../../firmware
 COMPANION_VERSION ?= v3.7.2
-REPEATER_VERSION ?= v1.19.0-LoraOTA-v2.8.2
+REPEATER_VERSION ?= v1.19.0-LoraOTA-v2.8.3
 PYTHON ?= python3
 GH ?= gh
 RELEASE_REPO ?= lmartini/meshcore-loraota
@@ -39,6 +39,7 @@ clean: clean-$(1)
 
 $(1):
 	"$$(PIO)" run -e "$(1)"
+	$(if $(or $(findstring _repeater,$(1)),$(findstring _sensor,$(1))),@"$$(PYTHON)" -B tools/check_loraota.py "$(1)" ".pio/build/$(1)/firmware.$(2)")
 
 install-$(1): $(1)
 	@mkdir -p "$$(INSTALL_DIR)"
@@ -58,11 +59,12 @@ clean-$(1):
 	"$$(PIO)" run -e "$(1)" -t clean
 endef
 
-# Preserve the filenames and ZIP-to-BIN extraction choices in makeall.sh.
+# Keep the published basenames independent of the PlatformIO environment.
+# Only the _loraota environments include the XIAO S3 receiver.
 $(eval $(call FIRMWARE_TARGET,Heltec_E290_companion_ble_wifi_ota,bin,Heltec_E290_companion_ble_wifi_ota_$(COMPANION_VERSION)))
 $(eval $(call FIRMWARE_TARGET,heltec_v4_companion_radio_wifi,bin,heltec_v4_companion_radio_wifi_$(COMPANION_VERSION)))
-$(eval $(call FIRMWARE_TARGET,Xiao_S3_WIO_repeater,bin,Xiao_S3_WIO_repeater_$(REPEATER_VERSION)))
-$(eval $(call FIRMWARE_TARGET,Xiao_S3_WIO_sensor,bin,Xiao_S3_WIO_sensor_$(REPEATER_VERSION)))
+$(eval $(call FIRMWARE_TARGET,Xiao_S3_WIO_repeater_loraota,bin,Xiao_S3_WIO_repeater_$(REPEATER_VERSION)))
+$(eval $(call FIRMWARE_TARGET,Xiao_S3_WIO_sensor_loraota,bin,Xiao_S3_WIO_sensor_$(REPEATER_VERSION)))
 $(eval $(call FIRMWARE_TARGET,Heltec_E290_2W_companion_ble_wifi_ota,bin,Heltec_E290_2W_companion_ble_wifi_ota_$(COMPANION_VERSION)))
 $(eval $(call FIRMWARE_TARGET,Heltec_E290_repeater,bin,Heltec_E290_repeater_$(REPEATER_VERSION)))
 $(eval $(call FIRMWARE_TARGET,Heltec_E290_2W_repeater,bin,Heltec_E290_2W_repeater_$(REPEATER_VERSION)))
@@ -75,6 +77,20 @@ $(eval $(call FIRMWARE_TARGET,LilyGo_T-Echo_Card_companion_ble_ota,zip,LilyGo_T-
 $(eval $(call FIRMWARE_TARGET,ThinkNode_M1_companion_ble_ota,zip,ThinkNode_M1_companion_ble_ota_$(COMPANION_VERSION)))
 $(eval $(call FIRMWARE_TARGET,ProMicro_E22_900M33S_repeater,zip,ProMicro_E22_900M33S_repeater-$(REPEATER_VERSION),bin))
 $(eval $(call FIRMWARE_TARGET,SenseCap_Solar_repeater_loraota,zip,SenseCap_Solar_repeater_loraota_$(REPEATER_VERSION),bin))
+
+# Freeze the legacy receiver set before adding HSM targets. Legacy
+# companion releases have their own version and are not part of this set.
+LEGACY_RECEIVERS := $(foreach spec,$(RELEASE_ITEMS),$(if $(or $(findstring _repeater,$(spec)),$(findstring _sensor,$(spec))),$(spec)))
+
+# Preserve direct build, install and clean commands for existing users.
+.PHONY: Xiao_S3_WIO_repeater install-Xiao_S3_WIO_repeater clean-Xiao_S3_WIO_repeater
+Xiao_S3_WIO_repeater: Xiao_S3_WIO_repeater_loraota
+install-Xiao_S3_WIO_repeater: install-Xiao_S3_WIO_repeater_loraota
+clean-Xiao_S3_WIO_repeater: clean-Xiao_S3_WIO_repeater_loraota
+.PHONY: Xiao_S3_WIO_sensor install-Xiao_S3_WIO_sensor clean-Xiao_S3_WIO_sensor
+Xiao_S3_WIO_sensor: Xiao_S3_WIO_sensor_loraota
+install-Xiao_S3_WIO_sensor: install-Xiao_S3_WIO_sensor_loraota
+clean-Xiao_S3_WIO_sensor: clean-Xiao_S3_WIO_sensor_loraota
 
 # HSM builds use the same version strings for filenames and device reports.
 hsm_version = $(shell awk -F '[[:space:]=]+' '$$1 == "$(1)" { print $$2; exit }' hsm/platformio.ini)
@@ -118,6 +134,15 @@ $(foreach e,$(HSM_COMPANION_BIN),$(eval $(call FIRMWARE_TARGET,$(e),bin,$(e)_$(H
 $(foreach e,$(HSM_COMPANION_ZIP),$(eval $(call FIRMWARE_TARGET,$(e),zip,$(e)_$(HSM_COMPANION_VERSION))))
 
 HSM_ITEMS := $(filter $(addsuffix |%,$(HSM_ENVS)),$(RELEASE_ITEMS))
+COMBINED_ITEMS := $(strip $(HSM_ITEMS) $(LEGACY_RECEIVERS))
+.PHONY: release-list-combined release-build-combined
+release-list-combined:
+	@printf '%s\n' $(foreach item,$(COMBINED_ITEMS),'$(item)')
+
+.PHONY: check-loraota
+check-loraota:
+	@"$(PYTHON)" -B tools/check_loraota.py --pio "$(PIO)" --audit $(foreach item,$(RELEASE_ITEMS),'$(firstword $(subst |, ,$(item)))')
+
 .PHONY: hsm-list
 hsm-list:
 	@printf '%s\n' $(foreach item,$(HSM_ITEMS),'$(item)')
@@ -133,6 +158,7 @@ help:
 	@printf '%s\n' \
 	  'make                  Build all $(words $(RELEASE_ITEMS)) environments' \
 	  'make hsm              Build HSM repeater and companion images' \
+	  'make check-loraota    Audit receiver selection using resolved PlatformIO settings' \
 	  'make hsm-list         List HSM environments and firmware filenames' \
 	  'make hsm HSM_PROFILE=core  Build primary repeaters and all HSM companions' \
 	  'make hsm-repeater     Build HSM repeaters only' \
@@ -148,6 +174,8 @@ help:
 	  'Default install directory: ../../firmware' \
 	  'make release-build RELEASE_TAG=TAG     Clean-build and stage selected images' \
 	  'make release-build-companion RELEASE_TAG=TAG  Stage companion images only' \
+	  'make release-list-combined             List HSM and legacy receivers' \
+	  'make release-build-combined RELEASE_TAG=TAG  Stage HSM and legacy receivers' \
 	  'make release-build-hsm RELEASE_TAG=TAG  Stage HSM images only' \
 	  'make release-publish RELEASE_TAG=TAG   Upload staged images and publish release' \
 	  'Release directory: $(RELEASE_DIR)/TAG; repository: $(RELEASE_REPO)' \
@@ -158,8 +186,10 @@ help:
 # Fail closed by default. Opt in to reporting unavailable extended boards.
 ifeq ($(HSM_ALLOW_PARTIAL),1)
 HSM_EXTRA := $(foreach kind,dfu zip bin,$(call hsm_targets,$(kind),extra))
-release-build-hsm: OPTIONAL_ITEMS := $(filter $(HSM_ENVS),$(HSM_EXTRA))
+release-build-hsm release-build-combined: OPTIONAL_ITEMS := $(filter $(HSM_ENVS),$(HSM_EXTRA))
 endif
+release-build-combined: RELEASE_ITEMS := $(COMBINED_ITEMS)
+release-build-combined: release-build
 release-build-hsm: RELEASE_ITEMS := $(HSM_ITEMS)
 release-build-hsm: release-build
 
@@ -168,7 +198,7 @@ release-build-companion: RELEASE_ITEMS := $(foreach item,$(RELEASE_ITEMS),$(if $
 release-build-companion: release-build
 
 release-build:
-	"$(PYTHON)" tools/firmware_release.py build --tag "$(RELEASE_TAG)" --repo "$(RELEASE_REPO)" --directory "$(RELEASE_DIR)" --pio "$(PIO)" $(foreach item,$(RELEASE_ITEMS),--item '$(item)') $(foreach env,$(OPTIONAL_ITEMS),--optional-hsm '$(env)')
+	"$(PYTHON)" tools/firmware_release.py build --tag "$(RELEASE_TAG)" --repo "$(RELEASE_REPO)" --directory "$(RELEASE_DIR)" --pio "$(PIO)" $(if $(RELEASE_GUIDE),--guide "$(RELEASE_GUIDE)") $(foreach item,$(RELEASE_ITEMS),--item '$(item)') $(foreach env,$(OPTIONAL_ITEMS),--optional-hsm '$(env)')
 
 release-publish:
 	"$(PYTHON)" tools/firmware_release.py publish --tag "$(RELEASE_TAG)" --repo "$(RELEASE_REPO)" --directory "$(RELEASE_DIR)" --gh "$(GH)"

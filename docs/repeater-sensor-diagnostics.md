@@ -1,7 +1,7 @@
 # Repeater sensor identification and diagnostics
 
 The release repeater targets RAK_3401_repeater, RAK_4631_repeater,
-Xiao_nrf52_repeater, Xiao_S3_WIO_repeater and
+Xiao_nrf52_repeater, Xiao_S3_WIO_repeater_loraota and
 SenseCap_Solar_repeater_loraota enable the same INA3221/INA219
 identification path. SenseCap_Solar_repeater also inherits this change.
 

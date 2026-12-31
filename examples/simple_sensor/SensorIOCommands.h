@@ -10,10 +10,16 @@
 #include <stdlib.h>
 #include <string.h>
 
+// The RAK3401 with RAK13302 uses WB_IO4 for SX1262 reset and has no WB_SW1.
+// Never drive that pin as a relay, even if saved settings enable the module.
+#if defined(RAK_BOARD) && !defined(RAK_3401)
+#define MESHCORE_SENSOR_RAK13001 1
+#endif
+
 // No identification chip exists on the GPIO-only RAK13001: opt-in is required.
 // GPIO4 may also be probed by GPS code, so call this AFTER sensors.begin().
 inline void sensorIOApply(const ThresholdStore& cfg) {
-#if defined(RAK_BOARD)
+#if defined(MESHCORE_SENSOR_RAK13001)
   if (!cfg.relayEnabled()) return;   // don't claim WB_IO4 without the module
 
   // Set the desired output latch before enabling the relay GPIO and supply.
@@ -33,7 +39,7 @@ inline void sensorIOApply(const ThresholdStore& cfg) {
 #endif
 }
 
-#if defined(RAK_BOARD)
+#if defined(MESHCORE_SENSOR_RAK13001)
 inline bool sensorIORelayEnergized() {
   // Read the output latch: the nRF52 input buffer can be disconnected in OUTPUT mode.
   return (NRF_P0->OUT & (1UL << 4)) != 0;  // WB_IO4 is P0.04 on RAK4631
@@ -45,7 +51,7 @@ inline bool sensorIOInputActive() {
 #endif
 
 inline void sensorIODisablePins() {
-#if defined(RAK_BOARD)
+#if defined(MESHCORE_SENSOR_RAK13001)
   digitalWrite(WB_IO4, LOW);   // drop relay first
   pinMode(WB_IO4, INPUT);      // release relay pin for other peripherals
   // Do NOT disable WB_IO2; it may supply other WisBlock modules.
@@ -96,16 +102,20 @@ inline bool sensorIOHandle(ThresholdStore& cfg, const char* command,
        t && argc < 8; t = strtok_r(nullptr, " \t", &saved)) argv[argc++] = t;
   if (!argc) return false;
 
-#if !defined(RAK_BOARD) && !(defined(SEEED_XIAO_S3) && defined(XIAO_S3_GROVE_RELAY))
+#if !defined(MESHCORE_SENSOR_RAK13001) && !(defined(SEEED_XIAO_S3) && defined(XIAO_S3_GROVE_RELAY))
   if (strcmp(argv[0], "relay") == 0 || strcmp(argv[0], "get") == 0) {
+#if defined(RAK_3401)
+    snprintf(reply, reply_size, "ERR RAK3401 uses relay pin for radio reset");
+#else
     snprintf(reply, reply_size, "ERR relay requires WisBlock RAK13001 hardware");
+#endif
     return true;
   }
 #endif
-#if defined(RAK_BOARD) || (defined(SEEED_XIAO_S3) && defined(XIAO_S3_GROVE_RELAY))
+#if defined(MESHCORE_SENSOR_RAK13001) || (defined(SEEED_XIAO_S3) && defined(XIAO_S3_GROVE_RELAY))
   if (strcmp(argv[0], "relay") == 0) {
     if (argc == 2 && strcmp(argv[1], "status") == 0) {
-#if defined(RAK_BOARD)
+#if defined(MESHCORE_SENSOR_RAK13001)
       snprintf(reply, reply_size, "relay enabled=%d stored=%s pin_dir=%lu pin_out=%lu",
         cfg.relayEnabled() ? 1 : 0, cfg.relayOn() ? "on" : "off",
         (unsigned long)((NRF_P0->DIR >> 4) & 1UL),
@@ -118,7 +128,7 @@ inline bool sensorIOHandle(ThresholdStore& cfg, const char* command,
       return true;
     }
     if (argc == 2 && strcmp(argv[1], "diag") == 0) {
-#if defined(RAK_BOARD)
+#if defined(MESHCORE_SENSOR_RAK13001)
       snprintf(reply, reply_size,
         "enabled=%d stored=%d pwrdir=%lu pwrout=%lu dir=%lu out=%lu",
         cfg.relayEnabled() ? 1 : 0, cfg.relayOn() ? 1 : 0,
@@ -171,7 +181,7 @@ inline bool sensorIOHandle(ThresholdStore& cfg, const char* command,
   if (strcmp(argv[0], "get") == 0 && argc == 2 &&
       strcmp(argv[1], "io") == 0) {
     if (!cfg.relayEnabled()) snprintf(reply, reply_size, "relay=disabled input=NA");
-#if defined(RAK_BOARD)
+#if defined(MESHCORE_SENSOR_RAK13001)
     else snprintf(reply, reply_size, "relay=%d input=%d",
       (int)sensorIORelayEnergized(), (int)sensorIOInputActive());
 #else

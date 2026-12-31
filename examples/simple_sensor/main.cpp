@@ -5,6 +5,9 @@ void loop() { lora_sender::loop(); }
 #else
 #include "SensorMesh.h"
 #include <helpers/RadioStartup.h>
+#ifdef MESHCORE_ESP32_LORA_OTA
+#include <helpers/LoRaOTA.h>
+#endif
 #if defined(RUNTIME_BATTERY_PROTECTION) && defined(NRF52_POWER_MANAGEMENT) && !defined(ETHERNET_ENABLED)
   #include <helpers/RuntimeBatteryGuard.h>
   RuntimeBatteryGuard battery_guard(board);
@@ -97,7 +100,7 @@ TimeSeriesData battery_data;
   Trigger opto_alert;
 
   void appendCustomTelemetry(uint8_t permissions, CayenneLPP& data) override {
-#if defined(RAK_BOARD)
+#if defined(MESHCORE_SENSOR_RAK13001)
     if (!(permissions & TELEM_PERM_ENVIRONMENT) || !thresholds.relayEnabled()) return;
 
     // One board, two types. Keep this outside the auto-assigned I2C range (2–17).
@@ -184,7 +187,7 @@ void onSensorDataRead() override {
    
     // ---- RAK13001 optocoupler input ----
     // Active LOW
-#if defined(RAK_BOARD)
+#if defined(MESHCORE_SENSOR_RAK13001)
     bool input_active = thresholds.relayEnabled() && sensorIOInputActive();
 #else
     bool input_active = false;
@@ -295,6 +298,9 @@ void setup() {
   delay(1000);
 
   radio_startup::beginBoard();
+#ifdef MESHCORE_ESP32_LORA_OTA
+  board_lora_ota::bootRecovery();
+#endif
 #if defined(RUNTIME_BATTERY_PROTECTION) && defined(NRF52_POWER_MANAGEMENT) && !defined(ETHERNET_ENABLED)
   // Restore battery settings before radio startup. InternalFS.begin() is
   // idempotent; the normal IdentityStore setup below remains unchanged.

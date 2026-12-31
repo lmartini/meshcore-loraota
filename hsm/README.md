@@ -1,6 +1,6 @@
 # MeshCore High Speed Mode • HSMv1
 
-[User guide • repeater 2.9.1 and companion 3.8](../docs/HSMv1.md)
+[User guide • repeater 2.9.2 and companion 3.8](../docs/HSMv1.md)
 
 **HSM v1 , untested.** For field operation use the guide above. The early phase notes below describe simulator work.
 

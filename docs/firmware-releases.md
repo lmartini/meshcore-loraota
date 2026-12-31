@@ -1,7 +1,8 @@
 # Build and publish firmware releases
 
-The root Makefile builds 16 environments and uses `COMPANION_VERSION` and
-`REPEATER_VERSION` to name the images installed in `../../firmware`.
+The root Makefile includes 16 legacy environments plus the selected HSM profile.
+Legacy filenames in `../../firmware` use `COMPANION_VERSION` and `REPEATER_VERSION`.
+HSM version strings come from `hsm/platformio.ini`.
 Ordinary `make` and `make install` never contact GitHub.
 
 ## Targets
@@ -12,13 +13,17 @@ Ordinary `make` and `make install` never contact GitHub.
 | `make install` | Build and copy the existing named files to `../../firmware` |
 | `make install-Heltec_E290_repeater` | Build and copy only the standard E290 repeater application BIN |
 | `make install-Heltec_E290_2W_repeater` | Build and copy only the E290 2W repeater application BIN |
+| `make check-loraota` | Check the resolved PlatformIO configuration for repeater and sensor receivers |
+| `make release-list-combined` | List HSM images and legacy LoRaOTA receivers |
+| `make release-build-combined RELEASE_TAG=TAG RELEASE_GUIDE=../HSMv1-User-Guide.pdf` | Stage the combined release with one PDF |
+| `make release-build-hsm RELEASE_TAG=TAG` | Stage HSM images only |
 | `make release-build RELEASE_TAG=TAG` | Clean-build each selected environment; stage a complete release |
-| `make release-build-companion RELEASE_TAG=TAG` | Stage only the six companion images |
+| `make release-build-companion RELEASE_TAG=TAG` | Stage legacy and HSM companion images |
 | `make release-publish RELEASE_TAG=TAG` | Upload, verify, then make that staged release public |
 
 `release-build` uses the same environment/filename definitions as `install`,
-including six application BINs extracted from the existing nRF52 DFU ZIPs.
-With the supplied Makefile this produces 22 firmware assets from 16 environments.
+including the application BINs extracted from paired nRF52 DFU ZIPs.
+The legacy set produces 22 assets. The full HSM profile adds 138 assets.
 It does not scan an existing firmware directory or include unrelated old images.
 Builds are sequential, preserving the original dependency-sharing behavior.
 
@@ -27,10 +32,36 @@ Full releases also include `Heltec_E290_2W_repeater_<REPEATER_VERSION>.bin` for 
 [E290 with the Ebyte E22-900M33S](../variants/heltec_e290_2w/README.txt).
 This ESP32 application image is specific to the modified 2W radio hardware.
 
+## Verify LoRaOTA receivers
+
+Run `make check-loraota` before a release. It checks the actual PlatformIO flags,
+receiver sources and board layouts. Normal Makefile builds and the release helper
+also check the application marker, board ID, flash layout and command strings.
+Relay-only HSM builds can forward an update without accepting one themselves.
+
+| Make command | PlatformIO receiver environment |
+| --- | --- |
+| `make Xiao_S3_WIO_repeater` | `Xiao_S3_WIO_repeater_loraota` |
+| `make Xiao_S3_WIO_sensor` | `Xiao_S3_WIO_sensor_loraota` |
+| `make Xiao_S3_WIO_hsm_repeater` | `Xiao_S3_WIO_hsm_repeater` |
+
+The original Make names, install commands and output filenames are preserved.
+When using `pio run -e` directly, use the environment in the right column.
+The plain XIAO S3 PlatformIO environments omit the receiver. Older images
+could report `LoraOTA` even when they lacked the command.
+
+Both XIAO S3 roles use board ID 3233. Check the role in the filename and the
+installed 8 MB partition layout. After updating, run `loraota status` and
+confirm `slots=ok`. A device returning `Unknown command` needs a supported
+installation path such as the existing Wi-Fi updater before it can accept
+a LoRaOTA transfer.
+
+The RAK3401 sensor leaves the RAK13001 relay disabled. Its radio uses WB_IO4
+for SX1262 reset and the board has no WB_SW1 input.
+
 ## One-time setup
 
-Copy/apply the updated Makefile, `tools/firmware_release.py`, this guide and the
-optional offline tests to your MeshCore-git checkout. Commit these changes BEFORE
+Apply the complete receiver patch to your MeshCore-git checkout. Commit these changes BEFORE
 building a release. Python 3, Git, PlatformIO and GitHub CLI (`gh`) are required.
 The default PIO executable remains `~/.venvs/meshcore/bin/pio`.
 

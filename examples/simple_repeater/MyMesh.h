@@ -89,7 +89,11 @@ struct NeighbourInfo {
 #endif
 
 #ifndef FIRMWARE_VERSION
-  #define FIRMWARE_VERSION   "v1.19.0-LoraOTA-v2.8.2"
+  #ifdef MESHCORE_LORA_OTA
+    #define FIRMWARE_VERSION   "v1.19.0-LoraOTA-v2.8.3"
+  #else
+    #define FIRMWARE_VERSION   "v1.19.0"
+  #endif
 #endif
 
 

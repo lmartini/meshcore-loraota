@@ -1,7 +1,7 @@
 MeshCore v1.19 HSMv1 | Automatic temporary LoRaOTA allowances
 ============================================================
 
-HSM v1 , untested. See docs/HSMv1.md for the 2.9.1 / 3.8 guide.
+HSM v1 , untested. See docs/HSMv1.md for the 2.9.2 / 3.8 guide.
 Update every relay on the selected route. Use an E290, E290 2W,
 Wio Tracker L1 Pro or Heltec V4 OLED HSM companion.
 

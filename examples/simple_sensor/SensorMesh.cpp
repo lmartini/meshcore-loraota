@@ -4,16 +4,16 @@
 extern RuntimeBatteryGuard battery_guard;
 #endif
 #ifdef MESHCORE_LORA_OTA
-#include <helpers/nrf52/LoraOTA.h>
+#include <helpers/LoRaOTA.h>
 
 void SensorMesh::logTx(mesh::Packet* pkt, int len) {
   mesh::Mesh::logTx(pkt, len);
-  nrf52_lora_ota::replyTxComplete(pkt, true);
+  board_lora_ota::replyTxComplete(pkt, true);
 }
 
 void SensorMesh::logTxFail(mesh::Packet* pkt, int len) {
   mesh::Mesh::logTxFail(pkt, len);
-  nrf52_lora_ota::replyTxComplete(pkt, false);
+  board_lora_ota::replyTxComplete(pkt, false);
 }
 #endif
 #include <helpers/RoutingPolicy.h>
@@ -828,16 +828,16 @@ void SensorMesh::onPeerDataRecv(mesh::Packet* packet, uint8_t type, int sender_i
         char *command = (char *) &data[5];
         char *reply = (char *) &temp[5];
 #ifdef MESHCORE_LORA_OTA
-        const bool ota_was_pending = nrf52_lora_ota::isPending();
+        const bool ota_was_pending = board_lora_ota::isPending();
 #endif
         handleCommand(from, sender_timestamp, command, reply);
 #ifdef MESHCORE_LORA_OTA
-        const bool ota_reply = !ota_was_pending && nrf52_lora_ota::isPending();
+        const bool ota_reply = !ota_was_pending && board_lora_ota::isPending();
 #endif
 
         int text_len = strlen(reply);
 #ifdef MESHCORE_LORA_OTA
-        if (ota_reply && text_len == 0) nrf52_lora_ota::waitForReply(nullptr);
+        if (ota_reply && text_len == 0) board_lora_ota::waitForReply(nullptr);
 #endif
         if (text_len > 0) {
           uint32_t timestamp = getRTCClock()->getCurrentTimeUnique();
@@ -851,7 +851,7 @@ void SensorMesh::onPeerDataRecv(mesh::Packet* packet, uint8_t type, int sender_i
 
           auto reply = createDatagram(PAYLOAD_TYPE_TXT_MSG, from->id, secret, temp, 5 + text_len);
 #ifdef MESHCORE_LORA_OTA
-          if (ota_reply) nrf52_lora_ota::waitForReply(reply);
+          if (ota_reply) board_lora_ota::waitForReply(reply);
 #endif
           if (reply) {
             if ((routes.enabled && packet->isRouteFlood()) || from->out_path_len == OUT_PATH_UNKNOWN) {

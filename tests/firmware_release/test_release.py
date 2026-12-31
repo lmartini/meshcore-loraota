@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Offline release-workflow tests. No GitHub connection or actual firmware build."""
-import importlib.util
+import sys
+import shlex
+import struct
 from pathlib import Path
 import subprocess
 import tempfile
@@ -12,9 +14,9 @@ import zipfile
 from types import SimpleNamespace
 
 HELPER = Path(__file__).resolve().parents[2] / 'tools/firmware_release.py'
-spec = importlib.util.spec_from_file_location('release', HELPER)
-r = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(r)
+sys.path.insert(0, str(HELPER.parents[1]))
+from tools import firmware_release as r
+from tools import check_loraota as ota
 
 
 class Workflow(unittest.TestCase):
@@ -105,6 +107,112 @@ class Workflow(unittest.TestCase):
             r.check_receiver_version('SenseCap_Solar_repeater_loraota', stem, image)
         image.write_bytes(b'v1.19.0-LoraOTA-v2.7.3\0')
         r.check_receiver_version('SenseCap_Solar_repeater_loraota', stem, image)
+
+    def test_receiver_selection_and_aliases(self):
+        def dry(*goals):
+            return subprocess.check_output(['make', '-n', '--no-print-directory', *goals],
+                                           cwd=HELPER.parents[1], text=True)
+        args = shlex.split(dry('release-build', 'RELEASE_TAG=check', 'HSM_PROFILE=all'))
+        entries = [args[i+1].split('|') for i, arg in enumerate(args) if arg == '--item']
+        selected = {e for e, _, _, _ in entries if ota.expected_board(e)}
+        self.assertEqual(len(selected), 19)
+        for role in ('repeater', 'sensor'):
+            alias = 'Xiao_S3_WIO_' + role
+            receiver = alias + '_loraota'
+            self.assertIn(receiver, selected)
+            self.assertNotIn(alias, {e for e, _, _, _ in entries})
+            self.assertIn(f'run -e "{receiver}"', dry(alias))
+            install = dry('install-' + alias)
+            self.assertIn(f'.pio/build/{receiver}/firmware.bin', install)
+            self.assertIn(alias + '_v1.19.0-LoraOTA-', install)
+            clean = dry('clean-' + alias)
+            self.assertIn(f'run -e "{receiver}" -t clean', clean)
+            self.assertNotIn('check_loraota.py', clean)
+            with self.assertRaisesRegex(ValueError, 'no LoRaOTA receiver'):
+                ota.expected_board(alias)
+        self.assertIsNone(ota.expected_board('Xiao_S3_WIO_hsm_repeater_bridge_espnow'))
+
+    def test_receiver_image_requires_board_and_command(self):
+        env = 'Xiao_S3_WIO_sensor_loraota'
+        image = Path('firmware.bin')
+        data = bytearray(256)
+        data[:2] = bytes([0xe9, 2])
+        data[12] = 9
+        data[32:36] = bytes.fromhex('3254cdab')
+        data.extend(b'v1.19.0-LoraOTA-v2.8.2\0')
+        image.write_bytes(data)
+        with self.assertRaisesRegex(ValueError, 'marker'):
+            ota.check_image(env, image)
+        struct.pack_into('<16sIIII', data, 64, b'MeshCoreLoRaOTA1', 1, 3233, 0x10000, 0)
+        image.write_bytes(data)
+        with self.assertRaisesRegex(ValueError, 'start command'):
+            ota.check_image(env, image)
+        data.extend(b'start loraota\0OK loraota %lu\0loraota status\0')
+        image.write_bytes(data)
+        ota.check_image(env, image)
+        ota.check_image('Xiao_S3_WIO_hsm_repeater', image)
+        with self.assertRaisesRegex(ValueError, 'expected 2900'):
+            ota.check_image('Heltec_E290_repeater', image)
+
+    def test_nrf_receiver_zip(self):
+        data = bytearray(256)
+        struct.pack_into('<II', data, 0, 0x20020000, 0x26009)
+        struct.pack_into('<16sIIII', data, 64, b'MeshCoreLoRaOTA1', 1, 4631, 0x26000, 0)
+        data.extend(b'start loraota\0OK loraota %lu\0')
+        image = Path('firmware.zip')
+        with zipfile.ZipFile(image, 'w') as z:
+            z.writestr('firmware.bin', data)
+        ota.check_image('RAK_4631_sensor', image)
+        with self.assertRaisesRegex(ValueError, 'expected 3401'):
+            ota.check_image('RAK_3401_repeater', image)
+
+    def test_release_rejects_plain_xiao(self):
+        self.args.item = ['Xiao_S3_WIO_repeater|bin|Xiao_S3_WIO_repeater_v1.19.0-LoraOTA-v2.8.2|']
+        with self.assertRaisesRegex(ValueError, 'no LoRaOTA receiver'):
+            self.build()
+        self.assertFalse(self.destination.exists())
+
+    def test_combined_selection(self):
+        for profile, count, files in [('all', 142, 154), ('core', 26, 37)]:
+            def make(*goals):
+                return subprocess.check_output(['make', '--no-print-directory', *goals,
+                                                'HSM_PROFILE=' + profile], cwd=HELPER.parents[1], text=True)
+            rows = make('-s', 'release-list-combined').splitlines()
+            build = shlex.split(make('-n', 'release-build-combined', 'HSM_ALLOW_PARTIAL=1'))
+            self.assertEqual(rows, [build[i+1] for i,a in enumerate(build) if a == '--item'])
+            optional = {build[i+1] for i,a in enumerate(build) if a == '--optional-hsm'}
+            self.assertEqual(len(optional), count-26)
+            self.assertTrue(all('_hsm_repeater' in env for env in optional))
+            self.assertEqual(len(rows), count)
+            self.assertEqual(sum(1+int(row.endswith('|bin')) for row in rows), files)
+            legacy = [x.split('|') for x in rows if '_hsm_' not in x]
+            self.assertEqual(len(legacy), 10)
+            for env, _, stem, _ in legacy:
+                self.assertTrue(ota.expected_board(env))
+                self.assertTrue(stem.endswith('v1.19.0-LoraOTA-v2.8.3'))
+            for env, _, stem, _ in (x.split('|') for x in rows if '_hsm_' in x):
+                self.assertTrue(stem.endswith('v1.19.0-HSMv1-v2.9.2' if '_repeater' in env
+                                              else 'v1.19.0-hsm-v3.8'))
+
+    def test_one_guide(self):
+        self.args.guide = self.root.parent / 'saved.pdf'
+        self.args.guide.write_bytes(b'%PDF-broken')
+        with self.assertRaisesRegex(RuntimeError, 'user guide'):
+            self.build()
+        self.assertFalse(self.destination.exists())
+        self.args.guide.write_bytes(b'%PDF-1.4\n%%EOF\n')
+        self.build()
+        doc = [a for a in r.verify(self.destination)['artifacts'] if a['file'].endswith('.pdf')]
+        self.assertEqual([a['file'] for a in doc], ['HSMv1-User-Guide.pdf'])
+        self.assertIn('/test-1/HSMv1-User-Guide.pdf', (self.destination/'RELEASE_NOTES.md').read_text())
+
+    def test_legacy_zip_version(self):
+        f = Path('test.zip')
+        with zipfile.ZipFile(f, 'w') as archive:
+            archive.writestr('firmware.bin', b'v1.19.0-RAK4631-Sensor-IO-v2.8.3\0')
+        r.check_receiver_version('RAK_4631_sensor', 'test-v1.19.0-LoraOTA-v2.8.3', f)
+        with self.assertRaisesRegex(RuntimeError, 'expected firmware version'):
+            r.check_receiver_version('RAK_4631_sensor', 'test-v1.19.0-LoraOTA-v2.8.2', f)
 
     def test_hsm_matrix(self):
         def specs(profile):

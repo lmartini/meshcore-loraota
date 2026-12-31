@@ -1,6 +1,6 @@
 # HSMv1 user guide
 
-MeshCore v1.19.0 | Repeater 2.9.1 | Companion 3.8
+MeshCore v1.19.0 | HSM repeater 2.9.2 | Legacy LoRaOTA 2.8.3 | HSM companion 3.8
 
 **HSM v1 , untested.** Bench verification on physical radios is outstanding. Start with accessible equipment and a known recovery path.
 
@@ -67,9 +67,9 @@ The final direct link adds one RF link beyond the HSM relay count. Do not includ
 | XIAO nRF52 | 52840 | Select `Xiao_nrf52` only. |
 | SenseCAP Solar | 52840 | Select `SenseCap_Solar` only. |
 | ProMicro E22 | 9033 | Use the 900M33S build. |
-| XIAO S3 WIO | 3233 | Use the S3 WIO OTA partition layout. |
+| XIAO S3 WIO | 3233 | Use the 8 MB dual-slot layout. Match the repeater or sensor role. |
 
-**XIAO nRF52 and SenseCAP Solar share an image ID.** Check the filename and hardware before sending. Other HSM variants can relay traffic. Updating a relay itself over LoRa requires a compatible receiver, bootloader and flash layout. This release supplies no sensor firmware or bootloader.
+**XIAO nRF52 and SenseCAP Solar share an image ID.** Check the filename and hardware before sending. Other HSM variants can relay traffic. Updating a relay itself over LoRa requires a compatible receiver, bootloader and flash layout. The release includes XIAO S3 WIO and RAK4631 sensor applications. Bootloaders are separate.
 
 ### Local image checklist
 
@@ -338,6 +338,7 @@ On an automatic route without queued provisioning the companion can try one alte
 | `ERR return to companion mode` | Exit the direct sender or wait for its mode transition. Use the companion CLI over BLE or Wi-Fi. |
 | `ERR set hsm freq first` | Save one or three centers with `hsm freq`. Check channel spacing. |
 | Unknown or ambiguous name | Check case and quotes. Save the contact or use its full 64-digit public key. |
+| XIAO S3 WIO returns `Unknown command` for `start loraota` | Some 2.8.2 images lacked the receiver. On an 8 MB dual-slot repeater, use `start ota` within Wi-Fi range to install the correct BIN. Check `loraota status` for `slots=ok`. |
 | No eligible relays | Check favorites and overrides. Wio accepts 48 eligible relays. Narrow the list or specify hops manually. |
 | No eligible HSM path | Check reciprocal neighbors, fresh direct target response, HSM enablement, admin access and pool membership. Try a known manual path. |
 | Waiting at budget | Read `get hsm.limits` on the affected site. A cooldown or a previous charge can delay the next attempt. |
@@ -514,20 +515,21 @@ Start with a known target, one healthy relay and an independently recoverable de
 
 | Device | Expected output from `ver` |
 | --- | --- |
-| HSM repeater | `v1.19.0-HSMv1-v2.9.1` |
+| HSM repeater | `v1.19.0-HSMv1-v2.9.2` |
 | HSM companion | `v1.19.0-hsm-v3.8` |
+| Legacy repeater or XIAO S3 WIO sensor | `v1.19.0-LoraOTA-v2.8.3` |
+| RAK4631 sensor | `v1.19.0-RAK4631-Sensor-IO-v2.8.3` |
 
-The HSM version strings live in `hsm/platformio.ini`. The Makefile derives HSM filenames from the same values. The ordinary LoRaOTA, sensor and bootloader versions are separate.
+The Makefile reads the HSM versions from `hsm/platformio.ini`. Both legacy XIAO S3 WIO roles now select the receiver when built through Make. For direct PlatformIO builds use `Xiao_S3_WIO_repeater_loraota` or `Xiao_S3_WIO_sensor_loraota`.
 
 ### Build targets
 
 ~~~bash
-make hsm-list
-make hsm
-make install-hsm
+make check-loraota
+make release-list-combined
 ~~~
 
-The full list contains 126 repeater configurations and six companions. Bridge, GPS, logging and display variants count separately. Use `make hsm HSM_PROFILE=core` for ten primary repeaters and six companions. Select a single configuration by name for development.
+The full release has 126 HSM repeater configurations, six HSM companions and ten legacy receivers. Nine HSM repeater configurations also accept LoRaOTA. The other 117 can relay transfers. Build individual targets by name.
 
 ~~~bash
 make Xiao_nrf52_hsm_repeater
@@ -543,9 +545,9 @@ make Xiao_S3_WIO_hsm_repeater
 | E290, E290 2W, Heltec V4 and Wio Tracker L1 Pro companions | Full OTA controllers. |
 | T-Echo Card and ThinkNode M1 companions | BLE ZIP without an HSM OTA controller. |
 
-`make install-hsm` copies the selected files into `../../firmware`. Use `make release-build-hsm RELEASE_TAG=meshcore-v1.19-hsm-2.9.1` to stage a clean build. Read the release manifest to see which variants shipped.
+The legacy set contains eight repeater and two sensor builds. Check `build-manifest.json` for the exact environment and filename before choosing an image.
 
-> The full set has 138 firmware files. The core set has 21. The release script checks exact filenames and includes the PDF at publication.
+> The full set contains 154 firmware files. The core set contains 37. Both include the same ten legacy receiver builds and a single user guide.
 
 ## Validation and release checklist
 
@@ -578,6 +580,6 @@ Set `HSM_TEST_BIN` to an absolute E290 application BIN path to exercise a real i
 
 ### Publish the matching source
 
-Commit the manual and tracked notes before building. Stage the HSM-only release from a clean checkout, verify the selected firmware files and checksums, then tag the exact build commit. The release helper uploads a draft, downloads and verifies the assets and makes the release public.
+From `MeshCore-git`, use `bash ../HSMv1-Release-v6.sh` with each action in order. Run `sync`, `build`, `check`, `push` and `publish`. Stop on any error. The script checks the draft downloads before making the release public.
 
-> Release tag `meshcore-v1.19-hsm-2.9.1`. Retain the requested status **HSM v1 , untested.** until physical testing is recorded. Never move a published tag to a different build.
+> Release tag `meshcore-v1.19-hsm-2.9.2`. Retain the requested status **HSM v1 , untested.** until physical testing is recorded. Never move a published tag to a different build.
