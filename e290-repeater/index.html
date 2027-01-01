@@ -529,6 +529,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#cli-on-the-e-paper-display" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CLI on the e-paper display
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#sensors-and-battery" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1183,6 +1194,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../releases/meshcore-v1.19-hsm-2.9.3/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Meshcore v1.19 hsm 2.9.3
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../releases/meshcore-v1.19-hsm-2.9/" class="md-nav__link">
         
   
@@ -1462,6 +1501,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#cli-on-the-e-paper-display" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CLI on the e-paper display
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#sensors-and-battery" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1547,6 +1597,19 @@ battery config
 battery status
 loraota status
 </code></pre>
+<h2 id="cli-on-the-e-paper-display">CLI on the e-paper display</h2>
+<p>All E290 and E290 2W repeater builds, including HSM and ESP-NOW bridges,
+show the configured repeater name above the radio settings after startup.
+The first CLI reply replaces those settings. Local commands, remote commands
+and reliable CLI commands share the same display. No setup is required.</p>
+<p>The screen keeps the latest 11 lines of 48 characters in RAM. Replies wrap
+automatically. A new reply wakes the panel and a burst of replies can share
+one refresh. Radio traffic can delay a refresh. The panel powers down after
+20 seconds of inactivity and retains its last image.</p>
+<p><strong>Replies are unredacted.</strong> Passwords, private keys and OTA session keys
+can remain visible even without power. To move a reply off the screen,
+generate at least 11 new lines of output and verify the refresh before
+removing power. The firmware does not save the display history to flash.</p>
 <h2 id="sensors-and-battery">Sensors and battery</h2>
 <p>I2C uses SDA 39, SCL 38. VEXT stays on while running, even with the display idle.
 The shared drivers cover AHTx0, BME280/680, BMP085/280, SHTC3/4x, LPS22HB,

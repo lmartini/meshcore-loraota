@@ -1911,6 +1911,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../releases/meshcore-v1.19-hsm-2.9.3/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Meshcore v1.19 hsm 2.9.3
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../releases/meshcore-v1.19-hsm-2.9/" class="md-nav__link">
         
   
@@ -3808,7 +3836,7 @@ set noise.range clear
 </tr>
 </tbody>
 </table>
-<p>The Makefile reads the HSM versions from <code>hsm/platformio.ini</code>. Both legacy XIAO S3 WIO roles now select the receiver when built through Make. For direct PlatformIO builds use <code>Xiao_S3_WIO_repeater_loraota</code> or <code>Xiao_S3_WIO_sensor_loraota</code>.</p>
+<p>The Makefile and firmware read release numbers from <code>src/helpers/FirmwareVersions.h</code>. See <a href="../firmware-releases/">the permanent release workflow</a>. Both legacy XIAO S3 WIO roles now select the receiver when built through Make. For direct PlatformIO builds use <code>Xiao_S3_WIO_repeater_loraota</code> or <code>Xiao_S3_WIO_sensor_loraota</code>.</p>
 <h3 id="build-targets">Build targets</h3>
 <pre><code class="language-bash">make check-loraota
 make release-list-combined

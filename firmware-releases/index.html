@@ -583,10 +583,32 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#permanent-combined-release" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Permanent combined release
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#targets" class="md-nav__link">
     <span class="md-ellipsis">
       
         Targets
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#parallel-builds" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Parallel builds
       
     </span>
   </a>
@@ -1238,6 +1260,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../releases/meshcore-v1.19-hsm-2.9.3/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Meshcore v1.19 hsm 2.9.3
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../releases/meshcore-v1.19-hsm-2.9/" class="md-nav__link">
         
   
@@ -1517,10 +1567,32 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#permanent-combined-release" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Permanent combined release
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#targets" class="md-nav__link">
     <span class="md-ellipsis">
       
         Targets
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#parallel-builds" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Parallel builds
       
     </span>
   </a>
@@ -1621,8 +1693,50 @@
 <h1 id="build-and-publish-firmware-releases">Build and publish firmware releases</h1>
 <p>The root Makefile selects matching legacy and HSM receiver builds from the <a href="../LoRaOTA-receiver-ports/">shared board settings</a>.
 Legacy filenames in <code>../../firmware</code> use <code>COMPANION_VERSION</code> and <code>REPEATER_VERSION</code>.
-HSM version strings come from <code>hsm/platformio.ini</code>.
+Firmware and Make read the release numbers from <code>src/helpers/FirmwareVersions.h</code>.
 Ordinary <code>make</code> and <code>make install</code> never contact GitHub.</p>
+<h2 id="permanent-combined-release">Permanent combined release</h2>
+<p>Run the checked-in launcher on <code>main</code> in MeshCore-git. A copy beside MeshCore-git
+also works. The launcher loads the Python code from the checkout. No old patch
+or checksum is needed. Keep the current HSMv1-User-Guide.pdf beside or inside
+the checkout. Set RELEASE_GUIDE to a specific PDF if both copies differ.</p>
+<pre><code class="language-sh">bash HSMv1-Release.sh status
+bash HSMv1-Release.sh sync
+bash HSMv1-Release.sh version 2.9.3 3.8.1 2.8.4
+env BUILD_CPUS=32 BUILD_WORKERS=4 bash HSMv1-Release.sh build
+bash HSMv1-Release.sh check
+bash HSMv1-Release.sh push
+bash HSMv1-Release.sh publish
+</code></pre>
+<ul>
+<li>Status is local. Sync fetches personal/main, fast-forwards if possible and
+  stops on divergence. Rerun after a fast-forward to use the updated script.
+  Review all proposed files including untracked sources. Enter <code>diff</code> to
+  inspect the patch, then <code>commit</code> to commit the complete reviewed set.
+  Any other answer cancels. Review partially staged files individually before
+  staging the rest of those files. Move unrelated files out of the checkout.
+  The script never stashes, resets or force-pushes.</li>
+<li>Version takes the HSM repeater, HSM companion and legacy receiver numbers,
+  in that order. Identical numbers do nothing. A subsequent version change
+  creates a local commit. The independent legacy companion release stays
+  separate. The combined package includes HSM companions and both repeater
+  families plus legacy sensors. Add optional notes in
+  <code>docs/releases/&lt;tag&gt;.md</code> and commit them before building.</li>
+<li>The default tag is meshcore-v1.19-hsm-<repeater>. For a companion-only
+  follow-up, set HSM_RELEASE_TAG to the same tag with a fresh suffix such as
+  -r2 for every step. Keep any existing tag and stage intact.</li>
+<li>Build requires a clean checkout without platformio.local.ini. It checks
+  the targets, tests, builds and stages the selected assets and one guide
+  under ../../firmware/releases/<tag>. To select only core targets use
+  <code>build-core</code>. To report and skip failed optional HSM targets use
+  <code>build-available</code>. Choose one build mode. Inspect exclusions before pushing.
+  If the source or guide changes, rebuild in a fresh stage.</li>
+<li>Push verifies the stage and atomically pushes main and the tag to
+  lmartini/meshcore-loraota via personal. The active gh account must be
+  lmartini. Publish checks the remote tag, uploads a draft, downloads and
+  verifies its contents and then publishes it. Inspect any existing draft
+  before retrying. Neither command pushes to origin.</li>
+</ul>
 <h2 id="targets">Targets</h2>
 <table>
 <thead>
@@ -1681,8 +1795,30 @@ Ordinary <code>make</code> and <code>make install</code> never contact GitHub.</
 <p><code>release-build</code> uses the same environment/filename definitions as <code>install</code>,
 including the application BINs extracted from paired nRF52 DFU ZIPs.
 The full legacy set produces 69 firmware files including six companions. The full HSM profile adds 141. The combined selection omits those six legacy companions and produces 204 files.
-It does not scan an existing firmware directory or include unrelated old images.
-Builds are sequential, preserving the original dependency-sharing behavior.</p>
+It does not scan an existing firmware directory or include unrelated old images.</p>
+<h2 id="parallel-builds">Parallel builds</h2>
+<p>Make and the release helper share a CPU budget. On a 32-CPU host, the default
+is four simultaneous PlatformIO environments with eight compiler jobs each.
+The default uses the available CPU affinity, with one worker per eight CPUs
+and a maximum of four workers. Fewer targets reduce the worker count.
+The compiler job count is the CPU budget divided by the worker count, rounded down.</p>
+<pre><code class="language-sh">make hsm BUILD_CPUS=32 BUILD_WORKERS=4
+make install-hsm BUILD_CPUS=16 BUILD_WORKERS=2
+env BUILD_CPUS=32 BUILD_WORKERS=4 bash ../HSMv1-Release-v7.sh build
+</code></pre>
+<p>Use <code>BUILD_WORKERS=1</code> for sequential environments. Lower <code>BUILD_CPUS</code> if
+compiler processes cause swapping. Use one Make or release invocation per
+checkout. Make serializes top-level goals so <code>make -j32</code> cannot multiply the
+compiler budget. For an incremental batch, the first target runs alone with
+the full CPU budget to let PlatformIO check the global build directory.
+Subsequent targets run concurrently with global auto-clean disabled. Releases
+clean each target individually before compiling and reject stale output.</p>
+<p>Logs are in <code>.pio/build-logs/&lt;environment&gt;.log</code> and are replaced on the next
+batch for that target. If you set <code>PLATFORMIO_BUILD_CACHE_DIR</code>, parallel
+workers use separate subdirectories under <code>meshcore/&lt;environment&gt;</code> to isolate
+SCons metadata. Leave the PlatformIO build directory at its default.
+The first required failure stops new work. Active workers finish before
+temporary staging is removed. Release assets follow Makefile order.</p>
 <p>Standard E290 hardware uses <code>Heltec_E290_repeater_&lt;REPEATER_VERSION&gt;.bin</code>.
 Full releases also include <code>Heltec_E290_2W_repeater_&lt;REPEATER_VERSION&gt;.bin</code> for the
 <a href="../variants/heltec_e290_2w/README.txt">E290 with the Ebyte E22-900M33S</a>.
