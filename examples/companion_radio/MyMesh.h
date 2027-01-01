@@ -14,8 +14,13 @@
 #define FIRMWARE_BUILD_DATE   __DATE__
 #endif
 
+#include <helpers/FirmwareVersions.h>
+#if defined(HSM_COMPANION) && !defined(FIRMWARE_VERSION)
+#define FIRMWARE_VERSION MC_HSM_COMPANION_VERSION
+static_assert(sizeof(FIRMWARE_VERSION) <= 20, "HSM device info version too long");
+#endif
 #ifndef FIRMWARE_VERSION
-#define MC_COMPANION_RELEASE "3.7.2"
+#define MC_COMPANION_RELEASE MC_LEGACY_COMPANION_RELEASE
 #define FIRMWARE_VERSION "v1.19.0-LoraOTA-v" MC_COMPANION_RELEASE
 // Device info has 20 bytes including the NUL. Keep the complete release number.
 #define MC_DEVICE_INFO_VERSION "v1.19-LoraOTA-" MC_COMPANION_RELEASE

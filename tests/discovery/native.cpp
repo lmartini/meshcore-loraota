@@ -3,7 +3,40 @@
 #include <helpers/AdvertObservations.h>
 #include <helpers/ui/RepeaterDiscovery.h>
 
+ColorVal UIColor::primary_txt;
+
+// Heltec's classic font wraps if the next cursor position exceeds x=295.
+struct DiscoveryDisplay : DisplayDriver {
+  int x = 0, y = 0, labelEnd = 0, metrics = 0;
+  DiscoveryDisplay() : DisplayDriver(296, 128) {}
+  bool isOn() override { return true; }
+  void turnOn() override {}
+  void turnOff() override {}
+  void clear() override {}
+  void startFrame(ColorVal) override {}
+  void endFrame() override {}
+  void setTextSize(int) override {}
+  void setColor(ColorVal) override {}
+  void fillRect(int, int, int, int) override {}
+  void drawRect(int, int, int, int) override {}
+  void drawXbm(int, int, const uint8_t*, int, int) override {}
+  void setCursor(int col, int row) override { x = col; y = row; }
+  uint16_t getTextWidth(const char* s) override { return 6 * strlen(s); }
+  void print(const char* s) override {
+    const int end = x + getTextWidth(s);
+    assert(x >= 0 && end <= width() - 1);
+    if (x == 0) labelEnd = end;
+    if (strstr(s, " dBm ")) {
+      assert(labelEnd > 0 && labelEnd + 3 <= x);
+      assert(y == 20 + 11 * metrics);
+      ++metrics;
+    }
+  }
+};
+
 struct RadioStub {
+  struct Contact { const char* name; } contact{"Long repeater name at 11000 ft"};
+  Contact* lookupContactByPubKey(const uint8_t*, size_t) { return &contact; }
   mesh::Packet request;
   bool fail = false;
   RadioStub* getRNG() { return this; }
@@ -80,7 +113,14 @@ int main() {
   p.payload[6] = 2;
   assert(accept(7) && !accept(8));
   p.payload[37] = 1;
+  p.payload[1] = uint8_t(-128);
+  p._snr = -127;
   assert(accept(1000)); // same prefix, different full key
+  for (int names = 0; names <= 1; ++names) {
+    DiscoveryDisplay screen;
+    scan.render(screen, radio, names, "Discover", start + 1001);
+    assert(screen.metrics == 2);
+  }
   p.payload[37] = 2;
   assert(!accept(15000));
   assert(scan.start(radio, start + 16000));

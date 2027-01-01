@@ -10,8 +10,13 @@ SHELL := /bin/sh
 
 PIO ?= $(HOME)/.venvs/meshcore/bin/pio
 INSTALL_DIR ?= ../../firmware
-COMPANION_VERSION ?= v3.7.2
-REPEATER_VERSION ?= v1.19.0-LoraOTA-v2.8.3
+release_number = $(shell awk '$$2 == "MC_$(1)_RELEASE" { gsub(/"/,"",$$3); print $$3; exit }' src/helpers/FirmwareVersions.h)
+ifndef COMPANION_VERSION
+COMPANION_VERSION := v$(call release_number,LEGACY_COMPANION)
+endif
+ifndef REPEATER_VERSION
+REPEATER_VERSION := v1.19.0-LoraOTA-v$(call release_number,LORAOTA)
+endif
 PYTHON ?= python3
 GH ?= gh
 RELEASE_REPO ?= lmartini/meshcore-loraota
@@ -19,8 +24,9 @@ RELEASE_DIR ?= $(INSTALL_DIR)/releases
 RELEASE_TAG ?=
 RELEASE_ITEMS :=
 
-# PlatformIO environments share dependencies. Serialize builds even with -j.
-# PlatformIO can still compile files in parallel within each build.
+# The pool owns the compiler budget. Serialize orchestration and installs to
+# prevent a second, unbounded layer of parallelism from make -j.
+export BUILD_CPUS BUILD_WORKERS
 .NOTPARALLEL:
 
 .PHONY: all build install clean help
@@ -38,8 +44,8 @@ install: install-$(1)
 clean: clean-$(1)
 
 $(1):
-	"$$(PIO)" run -e "$(1)"
-	$(if $(or $(findstring _repeater,$(1)),$(findstring _sensor,$(1))),@"$$(PYTHON)" -B tools/check_loraota.py "$(1)" ".pio/build/$(1)/firmware.$(2)")
+	$$(if $$(filter $(1),$$(BATCH_ENVS)),,"$$(PIO)" run -e "$(1)" $$(if $$(BUILD_CPUS),-j "$$(BUILD_CPUS)"))
+	$(if $(or $(findstring _repeater,$(1)),$(findstring _sensor,$(1))),@$$(if $$(filter $(1),$$(BATCH_ENVS)),:,"$$(PYTHON)" -B tools/check_loraota.py "$(1)" ".pio/build/$(1)/firmware.$(2)"))
 
 install-$(1): $(1)
 	@mkdir -p "$$(INSTALL_DIR)"
@@ -89,11 +95,10 @@ install-Xiao_S3_WIO_sensor: install-Xiao_S3_WIO_sensor_loraota
 clean-Xiao_S3_WIO_sensor: clean-Xiao_S3_WIO_sensor_loraota
 
 # HSM builds use the same version strings for filenames and device reports.
-hsm_version = $(shell awk -F '[[:space:]=]+' '$$1 == "$(1)" { print $$2; exit }' hsm/platformio.ini)
-HSM_REPEATER_VERSION := $(call hsm_version,repeater)
-HSM_COMPANION_VERSION := $(call hsm_version,companion)
-ifneq ($(words $(HSM_REPEATER_VERSION) $(HSM_COMPANION_VERSION)),2)
-$(error Missing HSM versions in hsm/platformio.ini)
+HSM_REPEATER_VERSION := v1.19.0-HSMv1-v$(call release_number,HSM_REPEATER)
+HSM_COMPANION_VERSION := v1.19.0-hsm-v$(call release_number,HSM_COMPANION)
+ifneq ($(words $(foreach key,HSM_REPEATER HSM_COMPANION LORAOTA LEGACY_COMPANION,$(call release_number,$(key)))),4)
+$(error Missing release number in src/helpers/FirmwareVersions.h)
 endif
 
 # Consume the exact same environment list as PlatformIO. Only OTA-capable
@@ -141,6 +146,23 @@ $(foreach e,$(HSM_COMPANION_ZIP),$(eval $(call FIRMWARE_TARGET,$(e),zip,$(e)_$(H
 
 HSM_ITEMS := $(filter $(addsuffix |%,$(HSM_ENVS)),$(RELEASE_ITEMS))
 COMBINED_ITEMS := $(strip $(HSM_ITEMS) $(LEGACY_RECEIVERS))
+# Ordinary builds share the release scheduler. Keep single-board commands,
+# aliases and all existing install recipes. Never prebuild across a clean.
+GOALS := $(if $(MAKECMDGOALS),$(MAKECMDGOALS),all)
+ALL_ENVS := $(foreach spec,$(RELEASE_ITEMS),$(firstword $(subst |, ,$(spec))))
+REQUESTED := $(filter $(ALL_ENVS),$(patsubst install-%,%,$(GOALS))) \
+  $(if $(filter all build install,$(GOALS)),$(ALL_ENVS)) \
+  $(if $(filter hsm install-hsm,$(GOALS)),$(HSM_ENVS)) \
+  $(if $(filter hsm-repeater,$(GOALS)),$(HSM_REPEATERS)) \
+  $(if $(filter hsm-companion,$(GOALS)),$(HSM_COMPANIONS))
+BATCH_ENVS := $(if $(filter clean% release-%,$(GOALS)),,$(if $(word 2,$(sort $(REQUESTED))),$(sort $(REQUESTED))))
+ifneq ($(strip $(BATCH_ENVS)),)
+.PHONY: firmware-batch
+$(BATCH_ENVS): | firmware-batch
+firmware-batch:
+	@"$(PYTHON)" -B tools/firmware_build.py --pio "$(PIO)" $(foreach item,$(filter $(addsuffix |%,$(BATCH_ENVS)),$(RELEASE_ITEMS)),'$(item)')
+endif
+
 .PHONY: release-list-combined release-build-combined
 release-list-combined:
 	@printf '%s\n' $(foreach item,$(COMBINED_ITEMS),'$(item)')
@@ -176,6 +198,7 @@ help:
 	  'make install-<environment>  Build and install one environment' \
 	  'make clean            Clean builds, retaining installed releases' \
 	  'make clean-<environment>    Clean one environment' \
+	  'BUILD_CPUS=32 BUILD_WORKERS=4  Four parallel builds, eight jobs each' \
 	  'Settings: PIO, INSTALL_DIR, COMPANION_VERSION, REPEATER_VERSION' \
 	  'Default install directory: ../../firmware' \
 	  'make release-build RELEASE_TAG=TAG     Clean-build and stage selected images' \

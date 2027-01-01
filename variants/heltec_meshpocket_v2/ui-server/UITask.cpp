@@ -1,5 +1,6 @@
 // Based on src/helpers/ui/server/UITask.cpp at upstream 88bbae29.
 #include "UITask.h"
+#include <helpers/ui/BootVersion.h>
 #include "target.h"
 #include <Arduino.h>
 #include <helpers/CommonCLI.h>
@@ -46,17 +47,8 @@ void UITask::begin(NodePrefs* node_prefs, const char* build_date, const char* fi
   user_btn.begin();
 #endif
 
-  // strip off dash and commit hash by changing dash to null terminator
-  // e.g: v1.2.3-abcdef -> v1.2.3
-  char *version = strdup(firmware_version);
-  char *dash = strchr(version, '-');
-  if (dash){
-    *dash = 0;
-  }
-
-  // v1.2.3 (1 Jan 2025)
-  snprintf(_version_info, sizeof(_version_info), "%s (%s)", version, build_date);
-  free(version);
+  _version_info = firmware_version;
+  _version_date = build_date;
 
   _role_label = role_lbl;
 }
@@ -70,6 +62,11 @@ long UITask::renderCurrScreen() {
   _display->startFrame();
   char tmp[80];
   if (millis() < _started_at + BOOT_SCREEN_MILLIS) { // boot screen
+    if (_display->height() < 58 || _display->width() < 120) {
+      _display->setColor(UIColor::primary_txt);
+      boot_version::draw(*_display, (_display->height()-8)/2, _version_info);
+      return 1000;
+    }
     // meshcore logo
     _display->setColor(UIColor::corp_blue);
     int logoWidth = 128;
@@ -83,7 +80,7 @@ long UITask::renderCurrScreen() {
 
     // version info
     _display->setTextSize(1);
-    _display->drawTextCentered(_display->width() / 2, 35, _version_info);
+    boot_version::draw(*_display, 35, _version_info, _version_date);
 
     // node type
     _display->drawTextCentered(_display->width() / 2, 48, _role_label);

@@ -17,6 +17,7 @@ HELPER = Path(__file__).resolve().parents[2] / 'tools/firmware_release.py'
 sys.path.insert(0, str(HELPER.parents[1]))
 from tools import firmware_release as r
 from tools import check_loraota as ota
+from tools import hsm_release
 
 
 class Workflow(unittest.TestCase):
@@ -48,7 +49,7 @@ class Workflow(unittest.TestCase):
         os.chdir(self.oldcwd)
         self.tmp.cleanup()
 
-    def mockrun(self, *args, capture=False):
+    def mockrun(self, *args, capture=False, **kwargs):
         args = list(map(str, args)); self.calls.append(args)
         if args[0] == 'git':
             return self.realrun(*args, capture=capture)
@@ -185,6 +186,7 @@ class Workflow(unittest.TestCase):
         self.assertFalse(self.destination.exists())
 
     def test_combined_selection(self):
+        rep, comp, legacy_number = hsm_release.versions(HELPER.parents[1] / hsm_release.HEADER)
         for profile, count, files in [('all', 185, 204), ('core', 28, 39)]:
             def make(*goals):
                 return subprocess.check_output(['make', '--no-print-directory', *goals,
@@ -201,10 +203,10 @@ class Workflow(unittest.TestCase):
             self.assertEqual(len(legacy), 53 if profile == 'all' else 12)
             for env, _, stem, _ in legacy:
                 self.assertTrue(ota.expected_board(env))
-                self.assertTrue(stem.endswith('v1.19.0-LoraOTA-v2.8.3'))
+                self.assertTrue(stem.endswith('v1.19.0-LoraOTA-v' + legacy_number))
             for env, _, stem, _ in (x.split('|') for x in rows if '_hsm_' in x):
-                self.assertTrue(stem.endswith('v1.19.0-HSMv1-v2.9.2' if '_repeater' in env
-                                              else 'v1.19.0-hsm-v3.8'))
+                self.assertTrue(stem.endswith('v1.19.0-HSMv1-v' + rep if '_repeater' in env
+                                              else 'v1.19.0-hsm-v' + comp))
 
     def test_one_guide(self):
         self.args.guide = self.root.parent / 'saved.pdf'
@@ -268,6 +270,91 @@ class Workflow(unittest.TestCase):
         self.assertEqual(manifest['unavailable_hsm'], [env])
         self.assertFalse(any(a['environment'] == env for a in manifest['artifacts']))
         self.assertIn(env, (self.destination / 'RELEASE_NOTES.md').read_text())
+
+    def test_parallel_limits_and_cache(self):
+        from threading import Barrier
+        from unittest.mock import patch
+        from tools.firmware_build import limits
+        with patch.dict(os.environ, BUILD_CPUS='32', BUILD_WORKERS='', PLATFORMIO_BUILD_DIR='',
+                        PLATFORMIO_BUILD_CACHE_DIR='/tmp/meshcore-test-cache'):
+            self.assertEqual(limits(185), (32, 4, 8))
+            self.assertEqual(limits(1), (32, 1, 32))
+            self.args.item += ['EXTRA1|zip|extra1|', 'EXTRA2|zip|extra2|']
+            # A serial implementation or an early artifact pickup fails here.
+            barrier = Barrier(4, timeout=10)
+            caches = {}
+            def concurrent(*cmd, **opts):
+                if cmd[:2] == ('mockpio', 'run'):
+                    name = cmd[cmd.index('-e')+1]
+                    self.assertEqual(cmd[cmd.index('-j')+1], '8')
+                    self.assertIn('--disable-auto-clean', cmd)
+                    cache = opts['env']['PLATFORMIO_BUILD_CACHE_DIR']
+                    if 'clean' in cmd:
+                        caches[name] = cache
+                    else:
+                        self.assertEqual(caches[name], cache)
+                        barrier.wait()
+                return self.mockrun(*cmd, **opts)
+            r.run = concurrent
+            self.build()
+            self.assertEqual(len(set(caches.values())), 4)
+            m = r.verify(self.destination)
+            self.assertEqual([a['environment'] for a in m['artifacts']],
+                             ['ESP', 'NRF', 'NRF', 'EXTRA1', 'EXTRA2'])
+            os.environ['BUILD_WORKERS'] = '1'
+            self.assertEqual(limits(100), (32, 1, 32))
+            os.environ.update(BUILD_CPUS='3', BUILD_WORKERS='12')
+            self.assertEqual(limits(100), (3, 3, 1))
+            os.environ['BUILD_CPUS'] = '0'
+            with self.assertRaises(ValueError):
+                limits(4)
+
+    def test_required_failure_stops_queue(self):
+        from unittest.mock import patch
+        from threading import Barrier
+        self.args.item.extend(f'WAIT{i}|zip|wait{i}|' for i in range(12))
+        barrier = Barrier(2, timeout=10)
+        started = []
+        def fail(*cmd, **opts):
+            if cmd[:2] == ('mockpio', 'run') and 'clean' not in cmd:
+                started.append(cmd[cmd.index('-e')+1])
+                barrier.wait()
+                raise subprocess.CalledProcessError(1, cmd)
+            return self.mockrun(*cmd, **opts)
+        r.run = fail
+        with patch.dict(os.environ, BUILD_CPUS='32', BUILD_WORKERS='2'):
+            with self.assertRaises(subprocess.CalledProcessError):
+                self.build()
+        self.assertEqual(set(started), {'ESP','NRF'})
+        self.assertFalse(self.destination.exists())
+        self.assertFalse(list(self.destination.parent.glob('.release-building-*')))
+
+    def test_optional_interruption_aborts_release(self):
+        env = 'optional_hsm_repeater'
+        self.args.item.append(env + '|bin|test|')
+        self.args.optional_hsm = [env]
+        def interrupt(*cmd, **opts):
+            if env in cmd and 'clean' not in cmd:
+                raise subprocess.CalledProcessError(-2, cmd)
+            return self.mockrun(*cmd, **opts)
+        r.run = interrupt
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.build()
+        self.assertFalse(self.destination.exists())
+
+    def test_make_batches(self):
+        def dry(*goals):
+            args = subprocess.check_output(['make','-n','--no-print-directory', *goals],
+                                           cwd=HELPER.parents[1], text=True)
+            self.assertEqual(args.count('tools/firmware_build.py'), 1)
+            self.assertNotIn(' run -e ', args)
+            return [s.split('|')[0] for s in shlex.split(args.splitlines()[0]) if s.count('|')==3]
+        self.assertEqual(len(dry('hsm')), 132)
+        self.assertEqual(len(dry('install-hsm','HSM_PROFILE=core')), 16)
+        self.assertEqual(len(dry('hsm-companion')), 6)
+        self.assertEqual(len(dry('all')), 191)
+        self.assertEqual(len(dry('install')), 191)
+        self.assertEqual(len(dry('Heltec_v3_repeater','Heltec_v3_hsm_repeater')), 2)
 
     def test_hsm_versions(self):
         for role, release in [('repeater', '2.8.2'), ('companion_ble', '3.7.2')]:

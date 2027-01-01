@@ -32,7 +32,8 @@ class UITask : public AbstractUITask {
 #endif
   unsigned long _next_refresh, _auto_off;
   NodePrefs* _node_prefs;
-  char _version_info[32];
+  const char* _version_info;
+  const char* _version_date;
   char _origin[62];
   char _msg[80];
   char _alert[80];

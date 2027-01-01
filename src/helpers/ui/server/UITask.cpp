@@ -1,4 +1,5 @@
 #include "UITask.h"
+#include <helpers/ui/BootVersion.h>
 #include "target.h"
 #include <Arduino.h>
 #include <helpers/CommonCLI.h>
@@ -40,24 +41,24 @@ void UITask::begin(NodePrefs* node_prefs, const char* build_date, const char* fi
   user_btn.begin();
 #endif
 
-  // strip off dash and commit hash by changing dash to null terminator
-  // e.g: v1.2.3-abcdef -> v1.2.3
-  char *version = strdup(firmware_version);
-  char *dash = strchr(version, '-');
-  if (dash){
-    *dash = 0;
-  }
-
-  // v1.2.3 (1 Jan 2025)
-  snprintf(_version_info, sizeof(_version_info), "%s (%s)", version, build_date);
-  free(version);
+  _version_info = firmware_version;
+  _version_date = build_date;
 
   _role_label = role_lbl;
 }
 
 long UITask::renderCurrScreen() {
   char tmp[80];
+#ifdef Vision_Master_E290
+  if (console.empty() && millis() - _started_at < BOOT_SCREEN_MILLIS) {
+#else
   if (millis() < _started_at + BOOT_SCREEN_MILLIS) { // boot screen
+#endif
+    if (_display->height() < 58 || _display->width() < 120) {
+      _display->setColor(UIColor::primary_txt);
+      boot_version::draw(*_display, (_display->height()-8)/2, _version_info);
+      return 1000;
+    }
     // meshcore logo
     _display->setColor(UIColor::corp_blue);
     int logoWidth = 128;
@@ -71,7 +72,7 @@ long UITask::renderCurrScreen() {
 
     // version info
     _display->setTextSize(1);
-    _display->drawTextCentered(_display->width() / 2, 35, _version_info);
+    boot_version::draw(*_display, 35, _version_info, _version_date);
 
     // node type
     _display->drawTextCentered(_display->width() / 2, 48, _role_label);
@@ -93,10 +94,15 @@ long UITask::renderCurrScreen() {
     _display->setCursor((_display->width() - poffWidth) / 2, 48);
     _display->drawTextCentered(_display->width()/2, 48, poweroff_string);
   } else {
+#ifdef Vision_Master_E290
+    console.draw(*_display, _node_prefs->node_name);
+    if (!console.empty()) return 1000;
+#else
     _display->setCursor(0, 0);
     _display->setTextSize(1);
     _display->setColor(UIColor::primary_txt);
     _display->print(_node_prefs->node_name);
+#endif
 
     // freq / sf
     _display->setCursor(0, 20);
@@ -111,7 +117,11 @@ long UITask::renderCurrScreen() {
   return 1000;   // 1 sec interval
 }
 
+#ifdef Vision_Master_E290
+void UITask::loop(bool canRefresh) {
+#else
 void UITask::loop() {
+#endif
 #if defined(PIN_USER_BTN) && defined(DISPLAY_CLASS)
   int ev = user_btn.check();
   if (ev == BUTTON_EVENT_CLICK) {
@@ -128,6 +138,21 @@ void UITask::loop() {
   }
 #endif
 
+#ifdef Vision_Master_E290
+  // Wake only from the main loop. Coalesce bursts and avoid blocking queued
+  // replies with a panel update. The e-paper retains the image after power off.
+  if (!_powering_off_at && console.pending()) {
+    if (!canRefresh) {
+      if (_display->isOn() && (int32_t)(millis() - _auto_off) >= 0) _display->turnOff();
+      return;
+    }
+    if (_display->isOn() && (int32_t)(millis() - _next_refresh) < 0) return;
+    if (radio_driver.isReceivingPacket()) return;
+    if (!_display->isOn()) _display->turnOn();
+    _auto_off = millis() + AUTO_OFF_MILLIS;
+    _next_refresh = 0;
+  }
+#endif
   BaseUITask::loop();
 
   if (_powering_off_at > 0) { // power off timer armed

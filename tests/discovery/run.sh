@@ -4,5 +4,5 @@ set -eu
 cd "$(dirname "$0")/../.."
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
-"${CXX:-c++}" -std=c++17 -Isrc -Itest/mocks src/Packet.cpp tests/discovery/native.cpp -o "$out/check"
+"${CXX:-c++}" -std=c++17 -Isrc -Itest/mocks src/Packet.cpp src/Utils.cpp tests/discovery/native.cpp -o "$out/check"
 "$out/check"

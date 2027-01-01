@@ -42,9 +42,12 @@
 #define FIRMWARE_BUILD_DATE   __DATE__
 #endif
 
+#include <helpers/FirmwareVersions.h>
 #ifndef FIRMWARE_VERSION
-  #ifdef MESHCORE_LORA_OTA
-    #define FIRMWARE_VERSION   "v1.19.0-LoraOTA-v2.8.3"
+  #if defined(MC_RAK_SENSOR_IO)
+    #define FIRMWARE_VERSION   MC_RAK_SENSOR_VERSION
+  #elif defined(MESHCORE_LORA_OTA)
+    #define FIRMWARE_VERSION   MC_LORAOTA_VERSION
   #else
     #define FIRMWARE_VERSION   "v1.19.0"
   #endif

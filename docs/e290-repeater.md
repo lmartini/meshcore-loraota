@@ -23,6 +23,23 @@ battery status
 loraota status
 ~~~
 
+## CLI on the e-paper display
+
+All E290 and E290 2W repeater builds, including HSM and ESP-NOW bridges,
+show the configured repeater name above the radio settings after startup.
+The first CLI reply replaces those settings. Local commands, remote commands
+and reliable CLI commands share the same display. No setup is required.
+
+The screen keeps the latest 11 lines of 48 characters in RAM. Replies wrap
+automatically. A new reply wakes the panel and a burst of replies can share
+one refresh. Radio traffic can delay a refresh. The panel powers down after
+20 seconds of inactivity and retains its last image.
+
+**Replies are unredacted.** Passwords, private keys and OTA session keys
+can remain visible even without power. To move a reply off the screen,
+generate at least 11 new lines of output and verify the refresh before
+removing power. The firmware does not save the display history to flash.
+
 ## Sensors and battery
 
 I2C uses SDA 39, SCL 38. VEXT stays on while running, even with the display idle.

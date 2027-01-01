@@ -17,3 +17,6 @@ compile_commands.json
 .venv/
 venv/
 platformio.local.ini
+
+# Local release asset, published alongside the application images.
+/HSMv1-User-Guide.pdf

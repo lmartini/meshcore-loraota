@@ -88,9 +88,12 @@ struct NeighbourInfo {
   #define FIRMWARE_BUILD_DATE   __DATE__
 #endif
 
+#include <helpers/FirmwareVersions.h>
 #ifndef FIRMWARE_VERSION
-  #ifdef MESHCORE_LORA_OTA
-    #define FIRMWARE_VERSION   "v1.19.0-LoraOTA-v2.8.3"
+  #if defined(HSM_REPEATER)
+    #define FIRMWARE_VERSION   MC_HSM_REPEATER_VERSION
+  #elif defined(MESHCORE_LORA_OTA)
+    #define FIRMWARE_VERSION   MC_LORAOTA_VERSION
   #else
     #define FIRMWARE_VERSION   "v1.19.0"
   #endif
@@ -311,6 +314,14 @@ public:
   bool hsmOwnsRadio() const;
 #endif
   bool hasPendingWork() const;
+#if defined(Vision_Master_E290) && defined(DISPLAY_CLASS)
+  // A distant scheduled advert (16 s at startup) must not hide a short
+  // LoRaOTA arming window. Yield to active TX and near-term replies first.
+  bool canRefreshConsole() const {
+    return radioQuiescent() ||
+           (_radio->isInRecvMode() && !_mgr->getOutboundCount(futureMillis(1200)));
+  }
+#endif
 
   bool setRxBoostedGain(bool enable) override;
 

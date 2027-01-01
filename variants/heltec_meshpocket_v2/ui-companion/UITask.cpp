@@ -1,5 +1,6 @@
 // Based on src/helpers/ui/companion-new/UITask.cpp at 88bbae29.
 #include "UITask.h"
+#include <helpers/ui/BootVersion.h>
 #include <helpers/TxtDataHelpers.h>
 #include "target.h"
 #include <time.h>
@@ -41,26 +42,23 @@
 class SplashScreen : public UIScreen {
   UITask* _task;
   unsigned long dismiss_after;
-  char _version_info[12];
+  const char* _version_info;
   const char* _build_date;
 
 public:
   SplashScreen(UITask* task, const char* ver, const char* build_date) : _task(task) {
-    // strip off dash and commit hash by changing dash to null terminator
-    // e.g: v1.2.3-abcdef -> v1.2.3
-    const char *dash = strchr(ver, '-');
-
-    int len = dash ? dash - ver : strlen(ver);
-    if (len >= sizeof(_version_info)) len = sizeof(_version_info) - 1;
-    memcpy(_version_info, ver, len);
-    _version_info[len] = 0;
-
+    _version_info = ver;
     _build_date = build_date;
 
     dismiss_after = millis() + BOOT_SCREEN_MILLIS;
   }
 
   int render(DisplayDriver& display) override {
+    if (display.height() < 58 || display.width() < 120) {
+      display.setColor(UIColor::primary_txt);
+      boot_version::draw(display, (display.height()-8)/2, _version_info);
+      return 1000;
+    }
     // meshcore logo
     display.setColor(UIColor::corp_blue);
     int logoWidth = 128;
@@ -77,7 +75,7 @@ public:
     // version info
     display.setColor(UIColor::primary_txt);
     display.setTextSize(1);
-    display.drawTextCentered(display.width()/2, 35, _version_info);
+    boot_version::draw(display, 35, _version_info);
 
     display.setColor(UIColor::secondary_txt);
     display.setTextSize(1);

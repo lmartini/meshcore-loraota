@@ -294,7 +294,13 @@ void loop() {
 #ifdef HSM_REPEATER
   if (len==sizeof(command)-1 && command[len-1]!='\r') discardLongLine=true;
   if (discardLongLine) {
-    if (len && command[len-1]=='\r') { discardLongLine=false; Serial.println("ERR line too long"); }
+    if (len && command[len-1]=='\r') {
+      discardLongLine=false;
+      Serial.println("ERR line too long");
+#if defined(Vision_Master_E290) && defined(DISPLAY_CLASS)
+      ui_task.console.append("ERR line too long");
+#endif
+    }
     command[0]=0;
     len=0;
   }
@@ -315,7 +321,12 @@ void loop() {
     }
 #else
 #ifdef HSM_REPEATER
-    if (len>=160 && strncmp(command,"set hsm.freq ",13)) strcpy(reply,"ERR line too long");
+    if (len>=160 && strncmp(command,"set hsm.freq ",13)) {
+      strcpy(reply,"ERR line too long");
+#if defined(Vision_Master_E290) && defined(DISPLAY_CLASS)
+      ui_task.console.append(reply);
+#endif
+    }
     else
 #endif
     the_mesh.handleCommand(0, command, reply);  // NOTE: there is no sender_timestamp via serial!
@@ -382,7 +393,11 @@ void loop() {
 #ifdef XIAO_S3_EXPANSION_OLED
   if (display_ready)
 #endif
+#if defined(Vision_Master_E290)
+  ui_task.loop(!ui_task.console.pending() || the_mesh.canRefreshConsole());
+#else
   ui_task.loop();
+#endif
 #endif
   rtc_clock.tick();
 
@@ -392,6 +407,9 @@ void loop() {
 #ifdef E290_REPEATER
   // Do not turn the two 250 ms confirmation intervals into 30 s sleeps.
   if (e290_battery::confirming()) return;
+#endif
+#if defined(Vision_Master_E290) && defined(DISPLAY_CLASS)
+  if (ui_task.console.pending() && the_mesh.radioQuiescent()) return;
 #endif
   if (the_mesh.getNodePrefs()->powersaving_enabled && !the_mesh.hasPendingWork()) {
 #if defined(NRF52_PLATFORM)

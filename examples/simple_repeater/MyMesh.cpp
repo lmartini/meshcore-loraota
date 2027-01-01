@@ -1324,6 +1324,9 @@ void MyMesh::dumpLogFile() {
       int c = f.read();
       if (c < 0) break;
       Serial.print((char)c);
+#if defined(Vision_Master_E290) && defined(DISPLAY_CLASS)
+      ui_task.console.write(c);
+#endif
     }
     f.close();
   }
@@ -1495,6 +1498,9 @@ void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply
     reply += 3;
     command += 3;
   }
+#if defined(Vision_Master_E290) && defined(DISPLAY_CLASS)
+  E290Console::Capture capture(ui_task.console, reply);
+#endif
 #ifdef HSM_REPEATER
   // Accept transfer commands only on the authenticated, replay-checked admin
   // path. Keep local file operations and unscheduled retunes off the wire.
@@ -1604,10 +1610,19 @@ void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply
     }
   } else if (sender_timestamp == 0 && strcmp(command, "get acl") == 0) {
     Serial.println("ACL:");
+#if defined(Vision_Master_E290) && defined(DISPLAY_CLASS)
+    ui_task.console.append("ACL:");
+#endif
     for (int i = 0; i < acl.getNumClients(); i++) {
       auto c = acl.getClientByIdx(i);
       if (c->permissions == 0) continue;  // skip deleted (or guest) entries
 
+#if defined(Vision_Master_E290) && defined(DISPLAY_CLASS)
+      char row[4 + 2 * PUB_KEY_SIZE];
+      snprintf(row, sizeof(row), "%02X ", c->permissions);
+      mesh::Utils::toHex(row + 3, c->id.pub_key, PUB_KEY_SIZE);
+      ui_task.console.append(row);
+#endif
       Serial.printf("%02X ", c->permissions);
       mesh::Utils::printHex(Serial, c->id.pub_key, PUB_KEY_SIZE);
       Serial.printf("\n");

@@ -18,14 +18,17 @@ if __name__ == '__main__':
     sys.dont_write_bytecode = True
 
 if __package__:
+    from .firmware_build import compile_all
     from .check_loraota import check_image, expected_board
 else:
+    from firmware_build import compile_all
     from check_loraota import check_image, expected_board
 
 
-def run(*args, capture=False):
-    return subprocess.run(list(map(str, args)), check=True, text=True,
-                          stdout=subprocess.PIPE if capture else None).stdout
+def run(*args, capture=False, **kwargs):
+    if capture:
+        kwargs['stdout'] = subprocess.PIPE
+    return subprocess.run(list(map(str, args)), check=True, text=True, **kwargs).stdout
 
 
 def require(condition, message):
@@ -108,30 +111,19 @@ def build(args, destination):
     optional = set(getattr(args, 'optional_hsm', []))
     require(optional <= environments and all('_hsm_repeater' in e for e in optional)
             and optional != environments, 'Invalid optional environment list.')
-    unavailable = []
     destination.parent.mkdir(parents=True, exist_ok=True)
     stage = Path(tempfile.mkdtemp(prefix='.release-building-', dir=destination.parent))
     try:
         artifacts = []
         pio_version = run(args.pio, '--version', capture=True).strip()
+        unavailable = compile_all(args.pio, specs, clean=True, optional=optional,
+                                  validate=check_image, run=run)
+        # Package serially in Makefile order, independent of completion order.
         for env, ext, stem, extract in specs:
-            # Clean each selected environment so old firmware cannot be packaged
-            # after a failed/skipped build. Do not scan INSTALL_DIR for binaries.
-            source = Path('.pio/build') / env / ('firmware.' + ext)
-            try:
-                run(args.pio, 'run', '-e', env, '-t', 'clean')
-                require(not source.exists(), f'Clean left {source}; refusing stale firmware.')
-                run(args.pio, 'run', '-e', env)
-            except subprocess.CalledProcessError as error:
-                if env not in optional or error.returncode <= 0:
-                    raise
-                unavailable.append(env)
+            if env in unavailable:
                 print(f'WARNING: failed to build {env}, excluded from release.', file=sys.stderr)
                 continue
-            require(source.is_file() and source.stat().st_size > 0, f'Missing/empty {source}')
-            # Verify the actual application before packaging. A version label
-            # alone can also appear in firmware that has no receiver.
-            check_image(env, source)
+            source = Path('.pio/build') / env / ('firmware.' + ext)
             target = stage / (stem + '.' + ext)
             shutil.copyfile(source, target)
             outputs = [target]

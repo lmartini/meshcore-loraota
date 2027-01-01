@@ -1,4 +1,5 @@
 #include "UITask.h"
+#include <helpers/ui/BootVersion.h>
 #include <Arduino.h>
 #include <helpers/TxtDataHelpers.h>
 #include "target.h"
@@ -56,16 +57,8 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
     _display->turnOn();
   }
 
-  // strip off dash and commit hash by changing dash to null terminator
-  // e.g: v1.2.3-abcdef -> v1.2.3
-  char *version = strdup(ver);
-  char *dash = strchr(version, '-');
-  if (dash) {
-    *dash = 0;
-  }
-
-  // v1.2.3 (1 Jan 2025)
-  sprintf(_version_info, "%s (%s)", version, build_date);
+  _version_info = ver;
+  _version_date = build_date;
 
 #ifdef PIN_BUZZER
   buzzer.begin();
@@ -273,6 +266,11 @@ void UITask::renderCurrScreen() {
     _display->print(tmp);
     _display->setColor(UIColor::secondary_txt); // last color will be kept on T114
   } else if ((millis() - ui_started_at) < BOOT_SCREEN_MILLIS) { // boot screen
+    if (_display->height() < 58 || _display->width() < 120) {
+      _display->setColor(UIColor::primary_txt);
+      boot_version::draw(*_display, (_display->height()-8)/2, _version_info);
+      return;
+    }
     // meshcore logo
     _display->setColor(UIColor::corp_blue);
     int logoWidth = 128;
@@ -281,9 +279,7 @@ void UITask::renderCurrScreen() {
     // version info
     _display->setColor(UIColor::primary_txt);
     _display->setTextSize(1);
-    uint16_t textWidth = _display->getTextWidth(_version_info);
-    _display->setCursor((_display->width() - textWidth) / 2, 22);
-    _display->print(_version_info);
+    boot_version::draw(*_display, 22, _version_info, _version_date);
   } else {  // home screen
     // node name
     _display->setCursor(0, 0);

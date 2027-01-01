@@ -521,7 +521,7 @@ Start with a known target, one healthy relay and an independently recoverable de
 | Legacy repeater or XIAO S3 WIO sensor | `v1.19.0-LoraOTA-v2.8.3` |
 | RAK4631 sensor | `v1.19.0-RAK4631-Sensor-IO-v2.8.3` |
 
-The Makefile reads the HSM versions from `hsm/platformio.ini`. Both legacy XIAO S3 WIO roles now select the receiver when built through Make. For direct PlatformIO builds use `Xiao_S3_WIO_repeater_loraota` or `Xiao_S3_WIO_sensor_loraota`.
+The Makefile and firmware read release numbers from `src/helpers/FirmwareVersions.h`. See [the permanent release workflow](firmware-releases.md). Both legacy XIAO S3 WIO roles now select the receiver when built through Make. For direct PlatformIO builds use `Xiao_S3_WIO_repeater_loraota` or `Xiao_S3_WIO_sensor_loraota`.
 
 ### Build targets
 

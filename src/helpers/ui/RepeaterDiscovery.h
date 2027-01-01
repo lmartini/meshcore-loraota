@@ -101,7 +101,10 @@ class RepeaterDiscovery {
       } else {
         snprintf(metrics, sizeof(metrics), "%d %d>%d", r.rssi, db(r.out_q4), db(r.in_q4));
       }
-      const int x = display.width() - display.getTextWidth(metrics);
+      // Heltec checks the next cursor position against the inclusive right
+      // edge (295 on E290). Leave the same inset as the OTA receiver list.
+      const int right = display.width() - (wide ? 2 : 0);
+      const int x = right - display.getTextWidth(metrics);
       if (contact && contact->name[0]) {
         char name[32];
         display.translateUTF8ToBlocks(name, contact->name, sizeof(name));

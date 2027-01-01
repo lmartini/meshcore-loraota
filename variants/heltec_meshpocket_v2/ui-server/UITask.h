@@ -15,7 +15,8 @@ class UITask : public BaseUITask {
   int _prevBtnState;
 #endif
   NodePrefs* _node_prefs;
-  char _version_info[32];
+  const char* _version_info;
+  const char* _version_date;
   const char* _role_label;
   unsigned long _powering_off_at = 0;
   unsigned long _started_at = 0;

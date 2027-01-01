@@ -2,8 +2,53 @@
 
 The root Makefile selects matching legacy and HSM receiver builds from the [shared board settings](LoRaOTA-receiver-ports.md).
 Legacy filenames in `../../firmware` use `COMPANION_VERSION` and `REPEATER_VERSION`.
-HSM version strings come from `hsm/platformio.ini`.
+Firmware and Make read the release numbers from `src/helpers/FirmwareVersions.h`.
 Ordinary `make` and `make install` never contact GitHub.
+
+## Permanent combined release
+
+Run the checked-in launcher on `main` in MeshCore-git. A copy beside MeshCore-git
+also works. The launcher loads the Python code from the checkout. No old patch
+or checksum is needed. Keep the current HSMv1-User-Guide.pdf beside or inside
+the checkout. Set RELEASE_GUIDE to a specific PDF if both copies differ.
+
+```sh
+bash HSMv1-Release.sh status
+bash HSMv1-Release.sh sync
+bash HSMv1-Release.sh version 2.9.3 3.8.1 2.8.4
+env BUILD_CPUS=32 BUILD_WORKERS=4 bash HSMv1-Release.sh build
+bash HSMv1-Release.sh check
+bash HSMv1-Release.sh push
+bash HSMv1-Release.sh publish
+```
+
+- Status is local. Sync fetches personal/main, fast-forwards if possible and
+  stops on divergence. Rerun after a fast-forward to use the updated script.
+  Review all proposed files including untracked sources. Enter `diff` to
+  inspect the patch, then `commit` to commit the complete reviewed set.
+  Any other answer cancels. Review partially staged files individually before
+  staging the rest of those files. Move unrelated files out of the checkout.
+  The script never stashes, resets or force-pushes.
+- Version takes the HSM repeater, HSM companion and legacy receiver numbers,
+  in that order. Identical numbers do nothing. A subsequent version change
+  creates a local commit. The independent legacy companion release stays
+  separate. The combined package includes HSM companions and both repeater
+  families plus legacy sensors. Add optional notes in
+  `docs/releases/<tag>.md` and commit them before building.
+- The default tag is meshcore-v1.19-hsm-<repeater>. For a companion-only
+  follow-up, set HSM_RELEASE_TAG to the same tag with a fresh suffix such as
+  -r2 for every step. Keep any existing tag and stage intact.
+- Build requires a clean checkout without platformio.local.ini. It checks
+  the targets, tests, builds and stages the selected assets and one guide
+  under ../../firmware/releases/<tag>. To select only core targets use
+  `build-core`. To report and skip failed optional HSM targets use
+  `build-available`. Choose one build mode. Inspect exclusions before pushing.
+  If the source or guide changes, rebuild in a fresh stage.
+- Push verifies the stage and atomically pushes main and the tag to
+  lmartini/meshcore-loraota via personal. The active gh account must be
+  lmartini. Publish checks the remote tag, uploads a draft, downloads and
+  verifies its contents and then publishes it. Inspect any existing draft
+  before retrying. Neither command pushes to origin.
 
 ## Targets
 
@@ -25,7 +70,35 @@ Ordinary `make` and `make install` never contact GitHub.
 including the application BINs extracted from paired nRF52 DFU ZIPs.
 The full legacy set produces 69 firmware files including six companions. The full HSM profile adds 141. The combined selection omits those six legacy companions and produces 204 files.
 It does not scan an existing firmware directory or include unrelated old images.
-Builds are sequential, preserving the original dependency-sharing behavior.
+
+## Parallel builds
+
+Make and the release helper share a CPU budget. On a 32-CPU host, the default
+is four simultaneous PlatformIO environments with eight compiler jobs each.
+The default uses the available CPU affinity, with one worker per eight CPUs
+and a maximum of four workers. Fewer targets reduce the worker count.
+The compiler job count is the CPU budget divided by the worker count, rounded down.
+
+```sh
+make hsm BUILD_CPUS=32 BUILD_WORKERS=4
+make install-hsm BUILD_CPUS=16 BUILD_WORKERS=2
+env BUILD_CPUS=32 BUILD_WORKERS=4 bash ../HSMv1-Release-v7.sh build
+```
+
+Use `BUILD_WORKERS=1` for sequential environments. Lower `BUILD_CPUS` if
+compiler processes cause swapping. Use one Make or release invocation per
+checkout. Make serializes top-level goals so `make -j32` cannot multiply the
+compiler budget. For an incremental batch, the first target runs alone with
+the full CPU budget to let PlatformIO check the global build directory.
+Subsequent targets run concurrently with global auto-clean disabled. Releases
+clean each target individually before compiling and reject stale output.
+
+Logs are in `.pio/build-logs/<environment>.log` and are replaced on the next
+batch for that target. If you set `PLATFORMIO_BUILD_CACHE_DIR`, parallel
+workers use separate subdirectories under `meshcore/<environment>` to isolate
+SCons metadata. Leave the PlatformIO build directory at its default.
+The first required failure stops new work. Active workers finish before
+temporary staging is removed. Release assets follow Makefile order.
 
 Standard E290 hardware uses `Heltec_E290_repeater_<REPEATER_VERSION>.bin`.
 Full releases also include `Heltec_E290_2W_repeater_<REPEATER_VERSION>.bin` for the
