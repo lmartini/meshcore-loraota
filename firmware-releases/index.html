@@ -280,6 +280,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../LoRaOTA-receiver-ports/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    LoRaOTA receiver expansion for HSMv1 2.9.2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../cli_commands/" class="md-nav__link">
         
   
@@ -560,6 +587,17 @@
     <span class="md-ellipsis">
       
         Targets
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#verify-loraota-receivers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Verify LoRaOTA receivers
       
     </span>
   </a>
@@ -1049,10 +1087,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_27" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_28" >
         
           
-          <label class="md-nav__link" for="__nav_27" id="__nav_27_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_28" id="__nav_28_label" tabindex="0">
             
   
   
@@ -1070,8 +1108,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_27_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_27">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_28_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_28">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1152,6 +1190,34 @@
     
   
     Meshcore v1.19 hsm 2.9.1
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/meshcore-v1.19-hsm-2.9.2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Meshcore v1.19 hsm 2.9.2
   
 
     
@@ -1462,6 +1528,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#verify-loraota-receivers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Verify LoRaOTA receivers
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#one-time-setup" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1542,8 +1619,9 @@
 
 
 <h1 id="build-and-publish-firmware-releases">Build and publish firmware releases</h1>
-<p>The root Makefile builds 16 environments and uses <code>COMPANION_VERSION</code> and
-<code>REPEATER_VERSION</code> to name the images installed in <code>../../firmware</code>.
+<p>The root Makefile selects matching legacy and HSM receiver builds from the <a href="../LoRaOTA-receiver-ports/">shared board settings</a>.
+Legacy filenames in <code>../../firmware</code> use <code>COMPANION_VERSION</code> and <code>REPEATER_VERSION</code>.
+HSM version strings come from <code>hsm/platformio.ini</code>.
 Ordinary <code>make</code> and <code>make install</code> never contact GitHub.</p>
 <h2 id="targets">Targets</h2>
 <table>
@@ -1571,12 +1649,28 @@ Ordinary <code>make</code> and <code>make install</code> never contact GitHub.</
 <td>Build and copy only the E290 2W repeater application BIN</td>
 </tr>
 <tr>
+<td><code>make check-loraota</code></td>
+<td>Check the resolved PlatformIO configuration for repeater and sensor receivers</td>
+</tr>
+<tr>
+<td><code>make release-list-combined</code></td>
+<td>List HSM images and legacy LoRaOTA receivers</td>
+</tr>
+<tr>
+<td><code>make release-build-combined RELEASE_TAG=TAG RELEASE_GUIDE=../HSMv1-User-Guide.pdf</code></td>
+<td>Stage the combined release with one PDF</td>
+</tr>
+<tr>
+<td><code>make release-build-hsm RELEASE_TAG=TAG</code></td>
+<td>Stage HSM images only</td>
+</tr>
+<tr>
 <td><code>make release-build RELEASE_TAG=TAG</code></td>
 <td>Clean-build each selected environment; stage a complete release</td>
 </tr>
 <tr>
 <td><code>make release-build-companion RELEASE_TAG=TAG</code></td>
-<td>Stage only the six companion images</td>
+<td>Stage legacy and HSM companion images</td>
 </tr>
 <tr>
 <td><code>make release-publish RELEASE_TAG=TAG</code></td>
@@ -1585,17 +1679,54 @@ Ordinary <code>make</code> and <code>make install</code> never contact GitHub.</
 </tbody>
 </table>
 <p><code>release-build</code> uses the same environment/filename definitions as <code>install</code>,
-including six application BINs extracted from the existing nRF52 DFU ZIPs.
-With the supplied Makefile this produces 22 firmware assets from 16 environments.
+including the application BINs extracted from paired nRF52 DFU ZIPs.
+The full legacy set produces 69 firmware files including six companions. The full HSM profile adds 141. The combined selection omits those six legacy companions and produces 204 files.
 It does not scan an existing firmware directory or include unrelated old images.
 Builds are sequential, preserving the original dependency-sharing behavior.</p>
 <p>Standard E290 hardware uses <code>Heltec_E290_repeater_&lt;REPEATER_VERSION&gt;.bin</code>.
 Full releases also include <code>Heltec_E290_2W_repeater_&lt;REPEATER_VERSION&gt;.bin</code> for the
 <a href="../variants/heltec_e290_2w/README.txt">E290 with the Ebyte E22-900M33S</a>.
 This ESP32 application image is specific to the modified 2W radio hardware.</p>
+<h2 id="verify-loraota-receivers">Verify LoRaOTA receivers</h2>
+<p>Run <code>make check-loraota</code> before a release. It checks the actual PlatformIO flags,
+receiver sources and board layouts. Normal Makefile builds and the release helper
+also check the application marker, board ID, flash layout and command strings.
+Relay-only HSM builds can forward an update without accepting one themselves.</p>
+<table>
+<thead>
+<tr>
+<th>Make command</th>
+<th>PlatformIO receiver environment</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>make Xiao_S3_WIO_repeater</code></td>
+<td><code>Xiao_S3_WIO_repeater_loraota</code></td>
+</tr>
+<tr>
+<td><code>make Xiao_S3_WIO_sensor</code></td>
+<td><code>Xiao_S3_WIO_sensor_loraota</code></td>
+</tr>
+<tr>
+<td><code>make Xiao_S3_WIO_hsm_repeater</code></td>
+<td><code>Xiao_S3_WIO_hsm_repeater</code></td>
+</tr>
+</tbody>
+</table>
+<p>The original Make names, install commands and output filenames are preserved.
+When using <code>pio run -e</code> directly, use the environment in the right column.
+The stock XIAO S3 WIO repeater and sensor environments omit the receiver. The separate Xiao_S3 board uses ID 4008. Older images
+could report <code>LoraOTA</code> even when they lacked the command.</p>
+<p>Both XIAO S3 roles use board ID 3233. Check the role in the filename and the
+installed 8 MB partition layout. After updating, run <code>loraota status</code> and
+confirm <code>slots=ok</code>. A device returning <code>Unknown command</code> needs a supported
+installation path such as the existing Wi-Fi updater before it can accept
+a LoRaOTA transfer.</p>
+<p>The RAK3401 sensor leaves the RAK13001 relay disabled. Its radio uses WB_IO4
+for SX1262 reset and the board has no WB_SW1 input.</p>
 <h2 id="one-time-setup">One-time setup</h2>
-<p>Copy/apply the updated Makefile, <code>tools/firmware_release.py</code>, this guide and the
-optional offline tests to your MeshCore-git checkout. Commit these changes BEFORE
+<p>Apply the complete receiver patch to your MeshCore-git checkout. Commit these changes BEFORE
 building a release. Python 3, Git, PlatformIO and GitHub CLI (<code>gh</code>) are required.
 The default PIO executable remains <code>~/.venvs/meshcore/bin/pio</code>.</p>
 <pre><code class="language-sh">git add Makefile tools/firmware_release.py docs/firmware-releases.md tests/firmware_release/test_release.py
