@@ -1,0 +1,107 @@
+MeshCore LoRaOTA and HSMv1 change history
+========================================
+
+Newest first. Each heading names a source release. For installation details
+and validation limits, see docs/releases/<tag>.md where available. An entry
+records the source version and does not establish publication or field testing.
+
+[meshcore-v1.19-hsm-2.9.3]
+HSM 2.9.3, companion 3.8.1, LoRaOTA 2.8.4
+- Boot screens show the product version, prioritizing it on narrow displays.
+- E290 companion discovery keeps signal readings inside the screen.
+- E290 and E290 2W repeaters, including ESP-NOW bridges, show CLI replies
+  below the repeater name. Passwords and OTA keys remain visible on e-paper
+  even with power disconnected.
+- The permanent release script manages versions, parallel builds, verification
+  and publication. It now maintains this history with each version change.
+- HSM v1 , untested. LoRaOTA framing and adaptive speed control are unchanged.
+
+[meshcore-v1.19-hsm-2.9.2]
+HSM 2.9.2, companion 3.8, LoRaOTA 2.8.3
+- Fixed XIAO S3 WIO repeater and sensor builds that omitted the LoRaOTA
+  receiver. Both roles use board ID 3233 and need the 8 MiB dual-slot layout.
+- Added checks for receiver commands, board IDs and flash layouts. Fixed the
+  XIAO nRF52 BSEC library selection and avoided a RAK3401 radio reset conflict.
+- A follow-up patch at the same version shared receiver selection between
+  legacy and HSM builds and enabled 42 more configurations. See
+  docs/LoRaOTA-receiver-ports.md for the required layouts and bootloaders.
+
+[meshcore-v1.19-hsm-2.9.1]
+HSM 2.9.1, companion 3.8
+- Expanded the build selection to 126 repeater and six companion configurations.
+  Relay-only builds can deliver an update to a separate LoRaOTA receiver.
+- Increased the default HSM repeater neighbor table to 150 entries. The
+  compile-time range is 1 to 255. A full table replaces the least recently
+  heard neighbor.
+
+[meshcore-v1.19-hsm-2.9]
+HSM 2.9, companion 3.8
+- Introduced HSMv1 streaming from a companion's local image through one to
+  ten repeaters to a LoRaOTA repeater or sensor. RAK4631 can be the last hop.
+- Added automatic routing using neighbor tables and manual routing by name.
+  Continuous mode negotiates temporary allowances without changing saved limits.
+- Added sender support on E290, E290 2W, Wio Tracker L1 Pro and Heltec V4 OLED.
+  The final transfer retains the LoRaOTA protocol and adaptive speed control.
+
+[meshcore-v1.19-loraota-2.8.2]
+LoRaOTA 2.8.2
+- With neighbor tracking enabled, a verified direct advert now counts even if
+  a relayed copy arrived first. Relayed copies cannot refresh direct signal
+  readings or timestamps. Duplicate adverts are not forwarded again.
+
+[meshcore-v1.19-loraota-companion-3.7.2]
+Companion 3.7.2
+- Discovery matches direct replies to the current scan and full public key.
+  It rejects stale, relayed and ambiguous replies and shows RSSI and both
+  directions of SNR. The scan lasts 15 seconds and results expire after 60.
+
+[meshcore-v1.19-loraota-2.8.1]
+LoRaOTA 2.8.1
+- Fixed ProMicro E22-900M33S software restarts. The radio stays in reset
+  during battery checks and gets two quick startup retries. A warm reboot
+  without a saved battery lock uses the running shutdown threshold.
+
+[meshcore-v1.19-loraota-companion-3.7.1]
+Companion 3.7.1
+- Gave the E290-capable senders bundled with 2.8 a distinct version number.
+  The shorter device-info string preserves the patch number.
+
+[meshcore-v1.19-loraota-2.8]
+LoRaOTA 2.8
+- Added E290 and E290 2W repeater images with remote CLI, telemetry, sensor
+  diagnostics and persistent battery protection. Updated OTA senders to
+  recognize both radio variants. These senders still reported 3.7.
+- Matched the RAK4631 Sensor IO version to the release filename.
+
+[meshcore-v1.19-loraota-companion-3.7]
+Companion 3.7
+- When all eight saved receiver slots are full, a new receiver replaces the
+  oldest one and the sender reports its name. Refreshing an existing key
+  keeps the receiver in place. The order survives reboot.
+
+[meshcore-v1.19-loraota-2.7.3]
+LoRaOTA 2.7.3, companion 3.6
+- Fixed SenseCAP Solar returning to recovery after a successful upload by
+  preserving trial confirmation, watchdog service and transmit hooks.
+- Added the ProMicro E22-900M33S build and updated senders to recognize it.
+  It requires its own bootloader.
+
+[meshcore-v1.19-loraota-2.7.2]
+LoRaOTA 2.7.2, companion 3.6
+- Ported the fork to MeshCore v1.19.0. Updated reliable CLI acknowledgments
+  for stricter text validation and prevented duplicate reply display.
+- Integrated the E290, ThinkNode M1 and Wio interfaces with the shared UI.
+  XIAO S3 starts with its relay off and boots without waiting for USB.
+
+[meshcore-v1.18-loraota-2.7.2]
+LoRaOTA 2.7.2, companion 3.6
+- Unified INA3221 and INA219 detection. RAK3401 and SenseCAP Solar now default
+  to address 0x40. Added ina status and bme status diagnostics.
+- Fixed competing BME680 drivers on XIAO nRF52 and clipped long OTA display
+  lines on the Wio Tracker L1 Pro.
+
+[meshcore-v1.18-loraota-2.7.1]
+LoRaOTA 2.7.1, companion 3.6
+- Repeaters and sensors acknowledge reboot and clkreboot with the UTC request
+  time. Duplicate requests cannot extend the five-second reboot delay.
+- Enabled reliable CLI on Generic E22 and SenseCAP Solar.
