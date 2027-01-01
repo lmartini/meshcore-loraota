@@ -28,7 +28,25 @@ void GAT56230SMeshKitBoard::initiateShutdown(uint8_t reason) {
 #endif // NRF52_POWER_MANAGEMENT
 
 
-void GAT56230SMeshKitBoard::begin() {
+void GAT56230SMeshKitBoard::begin() { beginImpl(false); }
+void GAT56230SMeshKitBoard::beginForRadioStartup() { beginImpl(true); }
+
+void GAT56230SMeshKitBoard::setRadioStartupPower(bool enabled) {
+  // The kit has its own radio enable. WB_IO4 is a joystick input here.
+  if (!enabled) {
+    digitalWrite(P_LORA_RESET, LOW);
+    digitalWrite(SX126X_POWER_EN, LOW);
+    Wire.end();
+    return;
+  }
+  digitalWrite(SX126X_POWER_EN, HIGH);
+  delay(10);
+  digitalWrite(P_LORA_RESET, HIGH);
+  delay(10);
+  Wire.begin();
+}
+
+void GAT56230SMeshKitBoard::beginImpl(bool deferRadio) {
   NRF52BoardDCDC::begin();
   pinMode(PIN_VBAT_READ, INPUT);
 
@@ -44,8 +62,20 @@ void GAT56230SMeshKitBoard::begin() {
   Wire.setPins(PIN_BOARD_SDA, PIN_BOARD_SCL);
 #endif
 
-  Wire.begin();
+  if (deferRadio) {
+    // The repeater owns voltage qualification and timed startup retries.
+    digitalWrite(P_LORA_RESET, LOW);
+    pinMode(P_LORA_RESET, OUTPUT);
+    digitalWrite(SX126X_POWER_EN, LOW);
+    pinMode(SX126X_POWER_EN, OUTPUT);
+#ifdef NRF52_POWER_MANAGEMENT
+    pwrmgtInit();
+    boot_voltage_mv = getBattMilliVolts();
+#endif
+    return;
+  }
 
+  Wire.begin();
   pinMode(SX126X_POWER_EN, OUTPUT);
 #ifdef NRF52_POWER_MANAGEMENT
   // Boot voltage protection check (may not return if voltage too low)

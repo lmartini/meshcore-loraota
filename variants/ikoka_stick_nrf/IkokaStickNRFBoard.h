@@ -10,6 +10,12 @@ class IkokaStickNRFBoard : public NRF52BoardDCDC {
 public:
   IkokaStickNRFBoard() : NRF52Board("XIAO_NRF52_OTA") {}
   void begin();
+  void beginForRadioStartup() {
+    // The module is always powered. Only release reset after VBAT qualifies.
+    digitalWrite(P_LORA_RESET, LOW);
+    pinMode(P_LORA_RESET, OUTPUT);
+    begin();
+  }
 
 #if defined(P_LORA_TX_LED)
   void onBeforeTransmit() override {

@@ -6,6 +6,7 @@
 
 
 class GAT56230SMeshKitBoard : public NRF52BoardDCDC {
+  void beginImpl(bool deferRadio);
 protected:
 #ifdef NRF52_POWER_MANAGEMENT
   void initiateShutdown(uint8_t reason) override;
@@ -14,6 +15,8 @@ protected:
 public:
   GAT56230SMeshKitBoard() : NRF52Board("GAT562_OTA") {}
   void begin();
+  void beginForRadioStartup();
+  void setRadioStartupPower(bool enabled);
 
   #define BATTERY_SAMPLES 8
 

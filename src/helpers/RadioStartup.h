@@ -4,7 +4,8 @@
 #include <target.h>
 #include <type_traits>
 
-#if defined(RAK_4631) || defined(RAK_3401)
+#if defined(RAK_4631) || defined(RAK_3401) || defined(GAT562_30S_MESH_KIT)
+#define MESHCORE_SWITCHED_RADIO_STARTUP
 extern RADIO_CLASS radio;
 #endif
 
@@ -36,7 +37,7 @@ inline void debugTrace(const char* message) {
 #endif
 
 inline void beginBoard() {
-#if defined(RAK_4631) || defined(RAK_3401) || defined(XIAO_NRF52)
+#if defined(MESHCORE_SWITCHED_RADIO_STARTUP) || defined(XIAO_NRF52)
   // Bypass the old 3.3 V SYSTEMOFF boot lock for these two server roles.
   // Their timer-based retry owns startup power management instead.
   board.beginForRadioStartup();
@@ -162,7 +163,7 @@ inline void beginRadio(void (*batteryGate)() = nullptr, bool externalBattery = f
       Serial.printf("Radio startup: battery %u mV <= 3300 mV; retry in 30 min\n",
                     (unsigned)battery_mv);
     } else {
-#if defined(RAK_4631) || defined(RAK_3401)
+#if defined(MESHCORE_SWITCHED_RADIO_STARTUP)
       board.setRadioStartupPower(true);
 #endif
 #if defined(XIAO_NRF52) || defined(EBYTE_E22_900M33S)
@@ -188,7 +189,7 @@ inline void beginRadio(void (*batteryGate)() = nullptr, bool externalBattery = f
       }
 #endif
       Serial.println("Radio startup: initialization failed; retry in 30 min");
-#if defined(RAK_4631) || defined(RAK_3401)
+#if defined(MESHCORE_SWITCHED_RADIO_STARTUP)
       // RadioLib's Module has now been initialized, even if begin() failed.
       // Best-effort cold sleep; on an unresponsive chip hold hardware reset.
       if (::radio.sleep(false) != RADIOLIB_ERR_NONE) {
@@ -199,7 +200,7 @@ inline void beginRadio(void (*batteryGate)() = nullptr, bool externalBattery = f
       radio_driver.powerOff();
 #endif
     }
-#if defined(RAK_4631) || defined(RAK_3401)
+#if defined(MESHCORE_SWITCHED_RADIO_STARTUP)
     board.setRadioStartupPower(false);
 #endif
 #if defined(MESH_DEBUG) && defined(NRF52_PLATFORM)
@@ -209,3 +210,5 @@ inline void beginRadio(void (*batteryGate)() = nullptr, bool externalBattery = f
   }
 }
 }  // namespace radio_startup
+
+#undef MESHCORE_SWITCHED_RADIO_STARTUP
