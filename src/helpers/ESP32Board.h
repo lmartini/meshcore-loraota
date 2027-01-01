@@ -1,5 +1,8 @@
 #pragma once
 
+#ifdef MESHCORE_ESP32_LORA_OTA
+#include <helpers/esp32/LoraOTA.h>
+#endif
 #include <MeshCore.h>
 #include <Arduino.h>
 
@@ -24,6 +27,11 @@ protected:
   static inline portMUX_TYPE sleepMux = portMUX_INITIALIZER_UNLOCKED;
 
 public:
+#ifdef MESHCORE_ESP32_LORA_OTA
+  void onBootComplete() override { esp32_lora_ota::bootComplete(); }
+  void loop() override { esp32_lora_ota::loop(); }
+#endif
+
   void begin() {
     // for future use, sub-classes SHOULD call this from their begin()
     startup_reason = BD_STARTUP_NORMAL;    

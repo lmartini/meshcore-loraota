@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Audit PlatformIO receiver targets and check the application payload sent over LoRa."""
 import argparse
+import configparser
 import json
 from pathlib import Path
 import re
@@ -8,29 +9,45 @@ import subprocess
 import zipfile
 
 if __package__:
-    from .prepare_lora_sender import ESP32_BOARDS, validate
+    from .prepare_lora_sender import ESP32_BOARDS, S3_PROFILES, validate
 else:
-    from prepare_lora_sender import ESP32_BOARDS, validate
+    from prepare_lora_sender import ESP32_BOARDS, S3_PROFILES, validate
 
-# Exact roles matter. A bridge or HSM relay on the same hardware may lack a receiver.
-RECEIVERS = {
-    'Xiao_S3_WIO_repeater_loraota': 3233,
-    'Xiao_S3_WIO_sensor_loraota': 3233,
-    'Heltec_E290_repeater': 2900,
-    'Heltec_E290_2W_repeater': 2902,
-    'ProMicro_E22_900M33S_repeater': 9033,
-    'RAK_3401_repeater': 3401,
-    'RAK_3401_sensor': 3401,
-    'RAK_4631_repeater': 4631,
-    'RAK_4631_repeater_gps_power': 4631,
-    'RAK_4631_sensor': 4631,
-    'SenseCap_Solar_repeater_loraota': 52840,
-    'Xiao_nrf52_repeater': 52840,
-    'Xiao_nrf52_sensor': 52840,
-}
-for name, board in list(RECEIVERS.items()):
-    if '_repeater' in name:
-        RECEIVERS[name.replace('_repeater', '_hsm_repeater').replace('_loraota', '')] = board
+# Generated HSM entries explicitly identify their receiver-capable legacy
+# parent. A plain WIO or SenseCAP environment is intentionally excluded.
+RECEIVERS = {'Xiao_S3_WIO_sensor_loraota': 3233, 'RAK_3401_sensor': 3401,
+             'RAK_4631_sensor': 4631, 'Xiao_nrf52_sensor': 52840}
+PARENTS = {}
+PROFILES = {}
+
+
+def register_receivers():
+    targets = configparser.ConfigParser(interpolation=None, strict=True)
+    with (Path(__file__).resolve().parents[1] / 'hsm/targets.ini').open() as source:
+        targets.read_file(source)
+    legacy_ids = {'Xiao_S3_WIO': 3233, 'Heltec_E290': 2900, 'Heltec_E290_2W': 2902,
+                  'ProMicro_E22_900M33S': 9033, 'RAK_3401': 3401, 'RAK_4631': 4631,
+                  'SenseCap_Solar': 52840, 'Xiao_nrf52': 52840}
+    for section in targets.sections():
+        parent = targets[section].get('custom_loraota_parent')
+        if not parent:
+            continue
+        child = section[4:]
+        if targets[section]['extends'] != 'env:' + parent:
+            raise ValueError(f'{child}: mismatched receiver parent')
+        PARENTS[child] = parent
+        # Hardware identifiers remain stable across bridge and display options.
+        base = parent.split('_repeater')[0]
+        if base in legacy_ids:
+            board = legacy_ids[base]
+        else:
+            profile = base.replace('_without_display', '')
+            board = S3_PROFILES[profile][0]
+            PROFILES[child] = PROFILES[parent] = profile
+        RECEIVERS[parent] = RECEIVERS[child] = board
+
+
+register_receivers()
 
 
 def server(env):
@@ -99,6 +116,31 @@ def audit(config, selection):
             raise ValueError(f'{env}: missing receiver source or wrong platform flags')
         if esp and 'helpers/esp32/lora_ota/Receiver.cpp' not in sources:
             raise ValueError(f'{env}: missing ESP32 receiver engine')
+        if env in PARENTS:
+            parent = PARENTS[env]
+            base = targets[parent]
+            shared = ('board', 'board_build.partitions', 'board_build.ldscript',
+                      'board_upload.maximum_size', 'board_upload.flash_size', 'build_unflags')
+            if (values.get('custom_loraota_parent') != parent or
+                    values.get('extends') != ['env:' + parent] or
+                    any(values.get(k) != base.get(k) for k in shared)):
+                raise ValueError(f'{env}: receiver differs from {parent}')
+            # HSM may append its transport flags and sources to the parent.
+            for key in ('build_flags', 'build_src_filter'):
+                if values[key][:len(base[key])] != base[key]:
+                    raise ValueError(f'{env}: failed to inherit {key} from {parent}')
+        if esp:
+            for src in ('Protocol.cpp', 'Sha256.cpp'):
+                if 'lora_sender/' + src not in sources:
+                    raise ValueError(f'{env}: missing {src}')
+            if env in PROFILES:
+                name = PROFILES[env]
+                _, mb, drive = S3_PROFILES[name]
+                if (re.findall(r'\bLOTA_S3_PROFILE=(\w+)', flags) != ['Profile_' + name] or
+                        re.findall(r'\bLORA_TX_POWER=(\d+)', flags) != [str(drive)] or
+                        values.get('board_build.partitions') != f'default_{mb}MB.csv' or
+                        '--undefined=esp32_s3_lora_ota_marker' not in flags):
+                    raise ValueError(f'{env}: wrong S3 profile, drive, marker or partition layout')
         if board == 3233 and values.get('board_build.partitions') != 'variants/xiao_s3_wio/lora_ota_8MB.csv':
             raise ValueError(f'{env}: wrong XIAO S3 partition layout')
         if not esp and not values.get('board_build.ldscript', '').endswith('_lora.ld'):

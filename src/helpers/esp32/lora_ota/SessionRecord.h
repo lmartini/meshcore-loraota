@@ -2,9 +2,16 @@
 #pragma once
 #include <stdint.h>
 #include <stddef.h>
+#ifdef LOTA_S3_PROFILE
+#include "../../../../examples/simple_sensor/lora_sender/Protocol.h"
+#endif
 namespace esp32_lora_ota {
 // Physical offsets differ; the wire marker always describes app0.
-#ifdef E290_REPEATER
+#ifdef LOTA_S3_PROFILE
+constexpr uint32_t FLASH_BYTES=lora_sender::s3::LOTA_S3_PROFILE::FlashMiB*0x100000u;
+static_assert(FLASH_BYTES==0x800000 || FLASH_BYTES==0x1000000,"Unsupported S3 layout");
+constexpr uint32_t SLOT_BYTES=FLASH_BYTES==0x800000 ? 0x330000 : 0x640000;
+#elif defined(E290_REPEATER)
 constexpr uint32_t FLASH_BYTES=0x1000000, SLOT_BYTES=0x640000;
 #else
 constexpr uint32_t FLASH_BYTES=0x800000, SLOT_BYTES=0x330000;

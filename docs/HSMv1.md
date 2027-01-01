@@ -68,6 +68,7 @@ The final direct link adds one RF link beyond the HSM relay count. Do not includ
 | SenseCAP Solar | 52840 | Select `SenseCap_Solar` only. |
 | ProMicro E22 | 9033 | Use the 900M33S build. |
 | XIAO S3 WIO | 3233 | Use the 8 MB dual-slot layout. Match the repeater or sensor role. |
+| Additional ESP32-S3 configurations | 4001–4018 | See the [receiver table and upgrade order](LoRaOTA-receiver-ports.md). |
 
 **XIAO nRF52 and SenseCAP Solar share an image ID.** Check the filename and hardware before sending. Other HSM variants can relay traffic. Updating a relay itself over LoRa requires a compatible receiver, bootloader and flash layout. The release includes XIAO S3 WIO and RAK4631 sensor applications. Bootloaders are separate.
 
@@ -529,7 +530,7 @@ make check-loraota
 make release-list-combined
 ~~~
 
-The full release has 126 HSM repeater configurations, six HSM companions and ten legacy receivers. Nine HSM repeater configurations also accept LoRaOTA. The other 117 can relay transfers. Build individual targets by name.
+Of 126 HSM repeater configurations, 51 accept LoRaOTA updates and 75 support relaying only. Each receiver has a matching legacy build. The HSM set also includes six companions. Build individual targets by name.
 
 ~~~bash
 make Xiao_nrf52_hsm_repeater
@@ -539,15 +540,15 @@ make Xiao_S3_WIO_hsm_repeater
 
 | Group | Output |
 | --- | --- |
-| RAK4631, RAK3401, SenseCAP Solar, XIAO nRF52 and ProMicro E22 900M33S | DFU ZIP plus application BIN. RAK4631 GPS power is in the extended set. |
-| E290, E290 2W and XIAO S3 WIO | ESP32 application BIN with LoRaOTA receiver. |
-| Other HSM repeaters including Heltec V3 and V4 | Relay builds with DFU ZIP on nRF52 or BIN on ESP32. No LoRaOTA receiver. |
+| RAK4631, RAK3401, SenseCAP Solar, XIAO nRF52 and ProMicro E22 900M33S | DFU ZIP plus application BIN. The extended set includes RAK4631 GPS power, both RS232 bridges and Ethernet. |
+| E290, E290 2W, XIAO S3 WIO and [additional S3 boards](LoRaOTA-receiver-ports.md) including Heltec V3 and V4 | ESP32 application BIN with LoRaOTA receiver. |
+| Remaining 75 HSM repeaters | Relay builds with DFU ZIP on nRF52 or BIN on ESP32. No LoRaOTA receiver. |
 | E290, E290 2W, Heltec V4 and Wio Tracker L1 Pro companions | Full OTA controllers. |
 | T-Echo Card and ThinkNode M1 companions | BLE ZIP without an HSM OTA controller. |
 
-The legacy set contains eight repeater and two sensor builds. Check `build-manifest.json` for the exact environment and filename before choosing an image.
+The combined release includes 51 legacy repeater and two legacy sensor builds. Check `build-manifest.json` for the exact environment and filename before choosing an image.
 
-> The full set contains 154 firmware files. The core set contains 37. Both include the same ten legacy receiver builds and a single user guide.
+> The combined build produces 204 firmware files. The core selection produces 39, including ten legacy repeater builds and two legacy sensors. Each combined release also carries one user guide.
 
 ## Validation and release checklist
 

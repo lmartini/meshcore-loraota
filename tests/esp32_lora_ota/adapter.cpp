@@ -8,6 +8,8 @@ std::map<std::string,std::vector<uint8_t>> fake_nv;
 bool nv_writes_ok=true;
 #ifdef E290_REPEATER
 namespace e290_battery { void poll() {} }
+#endif
+#if defined(E290_REPEATER) || defined(TEST_16MB)
 esp_partition_t app0{0x10000,0x640000},app1{0x650000,0x640000},otadata{0xe000,0x2000};
 #else
 esp_partition_t app0{0x10000,0x330000},app1{0x340000,0x330000},otadata{0xe000,0x2000};
@@ -31,6 +33,15 @@ int main() {
   running=&app1;assert(installed());
   char second[160];arm(second);assert(validRecord(record));
   assert(configureRadio(true) && configureRadio(false));
+  // Restore the board's PA/RX path even on a failed start or missing IRQ.
+  uint8_t probe=0;
+  assert(send(&probe,1,10));
+  radio.start_result=-1;
+  assert(!send(&probe,1,10));
+  radio.start_result=0;irq_ready=false;
+  assert(!send(&probe,1,10));
+  irq_ready=true;
+  assert(board.before==3 && board.after==3);
   char reply[160];mesh::Packet packet,other;
   reset();arm(reply);waitForQueuedReply();fake_clock=119999;loop();assert(isPending()&&fake_nv.empty());
   fake_clock=120000;loop();assert(!isPending()&&!board.inhibit);

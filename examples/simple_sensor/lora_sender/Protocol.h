@@ -10,9 +10,25 @@ constexpr uint32_t XIAO_BOARD=52840, PROMICRO_E22_BOARD=9033;
 // wire/layout identifier, NOT the physical address written by the receiver.
 constexpr uint32_t XIAO_S3_BOARD=3233, ESP32_APP_START=0x10000;
 constexpr uint32_t E290_BOARD=2900, E290_2W_BOARD=2902;
-inline bool isESP32Board(uint32_t board) {
-  return board==XIAO_S3_BOARD || board==E290_BOARD || board==E290_2W_BOARD;
+// Build the target, sender and host-tool lists from the same hardware IDs.
+#define LOTA_S3(profile,id,mb,drive,label) struct Profile_##profile { \
+  enum { Board=id, FlashMiB=mb, Drive=drive }; };
+namespace s3 {
+#include "S3Boards.def"
 }
+#undef LOTA_S3
+inline const char* esp32BoardName(uint32_t board) {
+  switch (board) {
+    case XIAO_S3_BOARD: return "XIAO S3 WIO";
+    case E290_BOARD: return "E290";
+    case E290_2W_BOARD: return "E290 2W";
+#define LOTA_S3(profile,id,mb,drive,label) case id: return label;
+#include "S3Boards.def"
+#undef LOTA_S3
+    default: return nullptr;
+  }
+}
+inline bool isESP32Board(uint32_t board) { return esp32BoardName(board)!=nullptr; }
 constexpr uint32_t MAX_IMAGE_SIZE=0x330000; // one default_8MB OTA app slot
 inline uint32_t maxImageSize(uint32_t board) {
   return isESP32Board(board) ? MAX_IMAGE_SIZE :

@@ -1,3 +1,6 @@
+#ifdef MESHCORE_ESP32_LORA_OTA
+#include <helpers/esp32/LoraOTA.h>
+#endif
 #include <Arduino.h>
 #include "CommonCLI.h"
 #include "TxtDataHelpers.h"
@@ -185,6 +188,9 @@ void CommonCLI::handleCommand(uint32_t sender_timestamp, char* command, char* re
       if (_prefs->getRadioPrefs()->isDirty()) { savePrefs(); }
       return;
     }
+#ifdef MESHCORE_ESP32_LORA_OTA
+    if (esp32_lora_ota::handleCommand(command, reply)) return;
+#endif
     // hook for variant-specific CLI processing
     if (_board->handleCommand(command, sender_timestamp, reply)) {
       if (_prefs->isDirty()) { savePrefs(); }

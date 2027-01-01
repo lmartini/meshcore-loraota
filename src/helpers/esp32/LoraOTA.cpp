@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #if defined(MESHCORE_ESP32_LORA_OTA)
-#if !defined(ESP32) || (!defined(SEEED_XIAO_S3) && !defined(E290_REPEATER))
-#error MESHCORE_ESP32_LORA_OTA requires XIAO S3 Wio or Heltec E290 repeater
+#if !defined(ESP32) || (!defined(LOTA_S3_PROFILE) && !defined(SEEED_XIAO_S3) && !defined(E290_REPEATER))
+#error MESHCORE_ESP32_LORA_OTA requires an enabled ESP32-S3 receiver profile
 #endif
 #include "LoraOTA.h"
 #include "lora_ota/Receiver.h"
@@ -13,6 +13,9 @@
 #include <Packet.h>
 #include <Preferences.h>
 #include <WiFi.h>
+#ifdef WITH_ESPNOW_BRIDGE
+#include <esp_now.h>
+#endif
 #include <esp_ota_ops.h>
 #include <esp_system.h>
 #include <esp_timer.h>
@@ -27,6 +30,11 @@ static constexpr int8_t OTA_DRIVE=8; // SX1262 input to E22 PA
 static constexpr uint32_t OTA_TARGET_ID=lora_sender::E290_BOARD;
 static constexpr int8_t OTA_DRIVE=22;
 #endif
+#elif defined(LOTA_S3_PROFILE)
+using ReceiverProfile = lora_sender::s3::LOTA_S3_PROFILE;
+static constexpr uint32_t OTA_TARGET_ID=ReceiverProfile::Board;
+static constexpr int8_t OTA_DRIVE=ReceiverProfile::Drive;
+static_assert(OTA_DRIVE==LORA_TX_POWER, "Review the LoRaOTA radio drive for this board");
 #else
 static constexpr uint32_t OTA_TARGET_ID=lora_sender::XIAO_S3_BOARD;
 static constexpr int8_t OTA_DRIVE=22;
@@ -49,7 +57,9 @@ extern "C" bool verifyRollbackLater() {
 // Retained explicitly by --undefined. Read-only data, aligned like nRF markers.
 extern "C" {
 struct S3Marker { char magic[16]; uint32_t abi,board,start,reserved; };
-#ifdef E290_REPEATER
+#if defined(LOTA_S3_PROFILE) || (defined(E290_REPEATER) && defined(WITH_ESPNOW_BRIDGE))
+extern const S3Marker esp32_s3_lora_ota_marker
+#elif defined(E290_REPEATER)
 extern const S3Marker e290_lora_ota_marker
 #else
 extern const S3Marker xiao_s3_lora_ota_marker
@@ -137,7 +147,7 @@ bool handleCommand(const char* command,char* reply) {
       (unsigned long)receiver.next,(unsigned long)receiver.manifest.size);return true;
   }
   if(!strcmp(command,"cancel loraota")) {
-    if(active){strcpy(reply,"Error: use USB cancel loraota while receiving");return true;}
+    if(active){strcpy(reply,"Error: receiver already active");return true;}
     cancelPending();strcpy(reply,"OK LoRa OTA schedule cancelled");return true;
   }
   if(strncmp(command,"start loraota",13))return false;
@@ -145,7 +155,7 @@ bool handleCommand(const char* command,char* reply) {
   if(!lota_parse_command(command,&frequency,&seconds)) {
     strcpy(reply,"Error: start loraota <863..928 MHz> <10..3600 seconds>");return true;
   }
-  if(!installed()){strcpy(reply,"Error: install S3 LoRa OTA partition layout over USB first");return true;}
+  if(!installed()){strcpy(reply,"Error: incompatible S3 LoRa OTA partition layout");return true;}
   if(pending||active){strcpy(reply,"Error: LoRa OTA already scheduled");return true;}
   if(!openNV()){strcpy(reply,"Error: cannot open session storage");return true;}
   memset(&record,0,sizeof(record));record.magic=0x31523353u;
@@ -210,6 +220,12 @@ static bool storageFinish(void*,const lota_manifest_t* m) {
   return esp_ota_set_boot_partition(destination)==ESP_OK;
 }
 
+// Match CustomSX1262::std_init defaults on boards with no explicit TCXO override.
+#ifdef SX126X_DIO3_TCXO_VOLTAGE
+static constexpr float otaTcxo = SX126X_DIO3_TCXO_VOLTAGE;
+#else
+static constexpr float otaTcxo = 1.6f;
+#endif
 static bool configureRadio(bool fsk,uint8_t sf=7,uint8_t bw=5,uint8_t cr=1,
                            uint32_t br=300000,uint32_t dev=75000,uint8_t fbw=0x09,uint8_t shape=0x09) {
   radio.clearDio1Action();
@@ -220,7 +236,7 @@ static bool configureRadio(bool fsk,uint8_t sf=7,uint8_t bw=5,uint8_t cr=1,
   if(fsk) {
     if(!lota_fsk_valid(br,dev,fbw,shape))return false;
     result=radio.beginFSK(record.frequency/1000000.0f,br/1000.0f,dev/1000.0f,
-      lota_fsk_bw(fbw)/1000.0f,OTA_DRIVE,256,SX126X_DIO3_TCXO_VOLTAGE,false);
+      lota_fsk_bw(fbw)/1000.0f,OTA_DRIVE,256,otaTcxo,false);
     if(result!=RADIOLIB_ERR_NONE)return false;
     uint8_t sync[]={0x4d,0x43,0x4f,0x54};
     uint8_t shaping=shape==0?RADIOLIB_SHAPING_NONE:shape==8?RADIOLIB_SHAPING_0_3:
@@ -231,25 +247,37 @@ static bool configureRadio(bool fsk,uint8_t sf=7,uint8_t bw=5,uint8_t cr=1,
   } else {
     if(!lota_link_valid(sf,bw,cr))return false;
     result=radio.begin(record.frequency/1000000.0f,lota_bw(bw)/1000.0f,sf,cr+4,
-      0x12,OTA_DRIVE,12,SX126X_DIO3_TCXO_VOLTAGE,false);
+      0x12,OTA_DRIVE,12,otaTcxo,false);
     if(result!=RADIOLIB_ERR_NONE||radio.setCRC(2)!=0||radio.explicitHeader()!=0||
        radio.invertIQ(false)!=0||radio.forceLDRO(lota_symbol_us(sf,bw)>=16000)!=0)return false;
   }
-  return radio.setDio2AsRfSwitch(SX126X_DIO2_AS_RF_SWITCH)==0 &&
-    radio.setCurrentLimit(SX126X_CURRENT_LIMIT)==0 && radio.setRxBoostedGainMode(true)==0 &&
+#ifdef SX126X_DIO2_AS_RF_SWITCH
+  if(radio.setDio2AsRfSwitch(SX126X_DIO2_AS_RF_SWITCH)!=0)return false;
+#endif
+#ifdef SX126X_REGISTER_PATCH
+  // Reapply the Heltec RX fix after each LoRa / GFSK reinitialization.
+  uint8_t value=0;
+  radio.readRegister(0x8B5,&value,1);
+  value|=1;
+  radio.writeRegister(0x8B5,&value,1);
+#endif
+  return radio.setCurrentLimit(SX126X_CURRENT_LIMIT)==0 && radio.setRxBoostedGainMode(true)==0 &&
     radio.SX1262::startReceive()==0;
 }
 static bool send(const uint8_t* bytes,size_t n,uint32_t timeout) {
-  if(radio.standby()!=0||radio.startTransmit(bytes,n)!=0)return false;
+  if(radio.standby()!=0)return false;
+  board.onBeforeTransmit();
+  if(radio.startTransmit(bytes,n)!=0){board.onAfterTransmit();return false;}
   const uint32_t started=millis();
   while(!digitalRead(P_LORA_DIO_1)) {
-    if(uint32_t(millis()-started)>=timeout){radio.finishTransmit();return false;}
+    if(uint32_t(millis()-started)>=timeout){radio.finishTransmit();board.onAfterTransmit();return false;}
     delayMicroseconds(20);
     // Give FreeRTOS time on very slow arbitrary profiles, without delaying the
     // fast GFSK TX/RX turnaround for the normal 300 kbit/s setting.
     if(uint32_t(millis()-started)>20)delay(1);
   }
   const bool ok=radio.finishTransmit()==0;
+  board.onAfterTransmit();
   return radio.SX1262::startReceive()==0 && ok;
 }
 static int receive(uint8_t* bytes,size_t cap) {
@@ -285,7 +313,13 @@ static bool usbCommand() {
   return false;
 }
 static void runReceiver() {
-  pending=false;active=true;board.setInhibitSleep(true);WiFi.mode(WIFI_OFF);
+  pending=false;active=true;board.setInhibitSleep(true);
+#ifdef WITH_ESPNOW_BRIDGE
+  // Stop callbacks before shutting down Wi-Fi. All receiver exits reboot,
+  // so normal startup restores the configured bridge, including on timeout.
+  esp_now_deinit();
+#endif
+  WiFi.mode(WIFI_OFF);
   lota_storage_t storage{storageBegin,storageWrite,storageMatches,storageFinish};
   lota_receiver_init(&receiver,OTA_TARGET_ID,record.key,storage,nullptr);
   bool ready=configureRadio(false),custom=false,completed=false;
@@ -294,7 +328,7 @@ static void runReceiver() {
   uint8_t beacon[40],packet[LOTA_FRAME_MAX],response[LOTA_FRAME_MAX];
   lota_discovery(record.key,OTA_TARGET_ID,record.frequency,record.recovery,beacon);
   const uint32_t beacon_interval=2000+lota_get32(beacon+12)%1000;
-  Serial.println("LoRa OTA S3 receiver active; USB: loraota status / cancel loraota");
+  Serial.println("LoRa OTA S3 receiver active");
   for(;;) {
     delay(1);const uint32_t now=millis();
 #ifdef E290_REPEATER

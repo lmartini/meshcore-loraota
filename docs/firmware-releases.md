@@ -1,6 +1,6 @@
 # Build and publish firmware releases
 
-The root Makefile includes 16 legacy environments plus the selected HSM profile.
+The root Makefile selects matching legacy and HSM receiver builds from the [shared board settings](LoRaOTA-receiver-ports.md).
 Legacy filenames in `../../firmware` use `COMPANION_VERSION` and `REPEATER_VERSION`.
 HSM version strings come from `hsm/platformio.ini`.
 Ordinary `make` and `make install` never contact GitHub.
@@ -23,7 +23,7 @@ Ordinary `make` and `make install` never contact GitHub.
 
 `release-build` uses the same environment/filename definitions as `install`,
 including the application BINs extracted from paired nRF52 DFU ZIPs.
-The legacy set produces 22 assets. The full HSM profile adds 138 assets.
+The full legacy set produces 69 firmware files including six companions. The full HSM profile adds 141. The combined selection omits those six legacy companions and produces 204 files.
 It does not scan an existing firmware directory or include unrelated old images.
 Builds are sequential, preserving the original dependency-sharing behavior.
 
@@ -47,7 +47,7 @@ Relay-only HSM builds can forward an update without accepting one themselves.
 
 The original Make names, install commands and output filenames are preserved.
 When using `pio run -e` directly, use the environment in the right column.
-The plain XIAO S3 PlatformIO environments omit the receiver. Older images
+The stock XIAO S3 WIO repeater and sensor environments omit the receiver. The separate Xiao_S3 board uses ID 4008. Older images
 could report `LoraOTA` even when they lacked the command.
 
 Both XIAO S3 roles use board ID 3233. Check the role in the filename and the

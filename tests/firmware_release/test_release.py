@@ -115,7 +115,7 @@ class Workflow(unittest.TestCase):
         args = shlex.split(dry('release-build', 'RELEASE_TAG=check', 'HSM_PROFILE=all'))
         entries = [args[i+1].split('|') for i, arg in enumerate(args) if arg == '--item']
         selected = {e for e, _, _, _ in entries if ota.expected_board(e)}
-        self.assertEqual(len(selected), 19)
+        self.assertEqual(len(selected), 104)
         for role in ('repeater', 'sensor'):
             alias = 'Xiao_S3_WIO_' + role
             receiver = alias + '_loraota'
@@ -130,7 +130,19 @@ class Workflow(unittest.TestCase):
             self.assertNotIn('check_loraota.py', clean)
             with self.assertRaisesRegex(ValueError, 'no LoRaOTA receiver'):
                 ota.expected_board(alias)
-        self.assertIsNone(ota.expected_board('Xiao_S3_WIO_hsm_repeater_bridge_espnow'))
+        self.assertEqual(ota.expected_board('Xiao_S3_WIO_hsm_repeater_bridge_espnow'), 3233)
+        self.assertEqual(len(ota.PARENTS), 51)
+        self.assertEqual(len(ota.S3_PROFILES), 18)
+        self.assertEqual(set(ota.PROFILES.values()), set(ota.S3_PROFILES))
+        for hsm, parent in ota.PARENTS.items():
+            self.assertIn(parent, selected)
+            self.assertIn(hsm, selected)
+            self.assertEqual(ota.expected_board(parent), ota.expected_board(hsm))
+        self.assertNotEqual(ota.expected_board('Xiao_S3_repeater'), 3233)
+        self.assertIsNone(ota.expected_board('Heltec_t114_hsm_repeater'))
+        self.assertEqual(ota.expected_board('Heltec_E290_2W_hsm_repeater_bridge_espnow'), 2902)
+        self.assertEqual(ota.expected_board('RAK_4631_hsm_repeater_ethernet'), 4631)
+        self.assertEqual(ota.expected_board('Heltec_T190_repeater_'), 4006)
 
     def test_receiver_image_requires_board_and_command(self):
         env = 'Xiao_S3_WIO_sensor_loraota'
@@ -173,7 +185,7 @@ class Workflow(unittest.TestCase):
         self.assertFalse(self.destination.exists())
 
     def test_combined_selection(self):
-        for profile, count, files in [('all', 142, 154), ('core', 26, 37)]:
+        for profile, count, files in [('all', 185, 204), ('core', 28, 39)]:
             def make(*goals):
                 return subprocess.check_output(['make', '--no-print-directory', *goals,
                                                 'HSM_PROFILE=' + profile], cwd=HELPER.parents[1], text=True)
@@ -181,12 +193,12 @@ class Workflow(unittest.TestCase):
             build = shlex.split(make('-n', 'release-build-combined', 'HSM_ALLOW_PARTIAL=1'))
             self.assertEqual(rows, [build[i+1] for i,a in enumerate(build) if a == '--item'])
             optional = {build[i+1] for i,a in enumerate(build) if a == '--optional-hsm'}
-            self.assertEqual(len(optional), count-26)
+            self.assertEqual(len(optional), 116 if profile == 'all' else 0)
             self.assertTrue(all('_hsm_repeater' in env for env in optional))
             self.assertEqual(len(rows), count)
             self.assertEqual(sum(1+int(row.endswith('|bin')) for row in rows), files)
             legacy = [x.split('|') for x in rows if '_hsm_' not in x]
-            self.assertEqual(len(legacy), 10)
+            self.assertEqual(len(legacy), 53 if profile == 'all' else 12)
             for env, _, stem, _ in legacy:
                 self.assertTrue(ota.expected_board(env))
                 self.assertTrue(stem.endswith('v1.19.0-LoraOTA-v2.8.3'))
@@ -224,7 +236,7 @@ class Workflow(unittest.TestCase):
         self.assertEqual(len(full), 132)
         self.assertEqual(len(core), 16)
         self.assertTrue(all(item in full for item in core))
-        for entries, count in [(full, 138), (core, 21)]:
+        for entries, count in [(full, 141), (core, 21)]:
             names = set()
             self.assertEqual(len(entries), len({x[0] for x in entries}))
             for env, ext, stem, extract in entries:

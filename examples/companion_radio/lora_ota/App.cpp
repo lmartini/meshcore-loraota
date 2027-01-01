@@ -280,9 +280,7 @@ static void paint() {
         else {auto& s=seen[i];char board_name[16];
           if(s.board==XIAO_BOARD)snprintf(board_name,sizeof(board_name),"XIAO");
           else if(s.board==PROMICRO_E22_BOARD)snprintf(board_name,sizeof(board_name),"ProMicro E22");
-          else if(s.board==XIAO_S3_BOARD)snprintf(board_name,sizeof(board_name),"XIAO S3");
-          else if(s.board==E290_BOARD)snprintf(board_name,sizeof(board_name),"E290");
-          else if(s.board==E290_2W_BOARD)snprintf(board_name,sizeof(board_name),"E290 2W");
+          else if(const char* label=esp32BoardName(s.board))snprintf(board_name,sizeof(board_name),"%s",label);
           else snprintf(board_name,sizeof(board_name),"RAK%u",unsigned(s.board));
           snprintf(text,sizeof(text),"%c %s %02x%02x%02x%02x %s",selected==i?'>' :' ',board_name,s.id[0],s.id[1],s.id[2],s.id[3],s.entry<0?"NO KEY":entries[s.entry].name);}
         const int y=22+13*(i%LIST_ROWS);
@@ -303,9 +301,7 @@ static void paint() {
       line(20,entries[chosen].name);line(38,files[selected]);
       if(info.board==XIAO_BOARD)snprintf(text,sizeof(text),"XIAO  %u bytes",unsigned(info.size));
       else if(info.board==PROMICRO_E22_BOARD)snprintf(text,sizeof(text),"ProMicro E22  %u bytes",unsigned(info.size));
-      else if(info.board==XIAO_S3_BOARD)snprintf(text,sizeof(text),"XIAO S3  %u bytes",unsigned(info.size));
-      else if(info.board==E290_BOARD)snprintf(text,sizeof(text),"E290  %u bytes",unsigned(info.size));
-      else if(info.board==E290_2W_BOARD)snprintf(text,sizeof(text),"E290 2W  %u bytes",unsigned(info.size));
+      else if(const char* label=esp32BoardName(info.board))snprintf(text,sizeof(text),"%s  %u bytes",label,unsigned(info.size));
       else snprintf(text,sizeof(text),"RAK%u  %u bytes",unsigned(info.board),unsigned(info.size));
       line(56,text);
       line(77,"Overwrites target; no rollback");line(96,notice);buttonLabels(114,"USER hold 2s: send","BOOT: back");break;

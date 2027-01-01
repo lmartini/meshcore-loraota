@@ -13,7 +13,8 @@ extern uint32_t fake_clock;
 inline uint32_t millis(){return fake_clock;}
 inline void delay(unsigned n){fake_clock+=n;}
 inline void delayMicroseconds(unsigned n){fake_clock+=n/1000;}
-inline int digitalRead(int){return 1;}
+static bool irq_ready=true;
+inline int digitalRead(int){if(!irq_ready)++fake_clock;return irq_ready;}
 struct SerialMock {
   std::string input;
   int available(){return input.size();}
@@ -24,7 +25,7 @@ struct SerialMock {
 };
 extern SerialMock Serial;
 struct ESPMock {
-#ifdef E290_REPEATER
+#if defined(E290_REPEATER) || defined(TEST_16MB)
   uint32_t getFlashChipSize(){return 0x1000000;}
 #else
   uint32_t getFlashChipSize(){return 0x800000;}
@@ -95,12 +96,19 @@ public:
   int setRxBoostedGainMode(bool){return 0;}
   int startReceive(){return 0;}
   int standby(){return 0;}
-  int startTransmit(const uint8_t*,size_t){return 0;}
+  int start_result=0;
+  int startTransmit(const uint8_t*,size_t){return start_result;}
   int finishTransmit(){return 0;}
   size_t getPacketLength(){return 0;}
   int readData(uint8_t*,size_t){return 0;}
 };
-struct BoardMock {bool inhibit=false;void setInhibitSleep(bool v){inhibit=v;}};
+struct BoardMock {
+  unsigned before=0, after=0;
+  void onBeforeTransmit(){++before;}
+  void onAfterTransmit(){++after;}
+  bool inhibit=false;
+  void setInhibitSleep(bool v){inhibit=v;}
+};
 extern BoardMock board;
 inline bool radio_init(){return true;}
 typedef int esp_err_t;

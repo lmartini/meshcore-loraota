@@ -60,7 +60,7 @@ clean-$(1):
 endef
 
 # Keep the published basenames independent of the PlatformIO environment.
-# Only the _loraota environments include the XIAO S3 receiver.
+# Select the dedicated receiver versions of the stock XIAO S3 WIO roles.
 $(eval $(call FIRMWARE_TARGET,Heltec_E290_companion_ble_wifi_ota,bin,Heltec_E290_companion_ble_wifi_ota_$(COMPANION_VERSION)))
 $(eval $(call FIRMWARE_TARGET,heltec_v4_companion_radio_wifi,bin,heltec_v4_companion_radio_wifi_$(COMPANION_VERSION)))
 $(eval $(call FIRMWARE_TARGET,Xiao_S3_WIO_repeater_loraota,bin,Xiao_S3_WIO_repeater_$(REPEATER_VERSION)))
@@ -77,10 +77,6 @@ $(eval $(call FIRMWARE_TARGET,LilyGo_T-Echo_Card_companion_ble_ota,zip,LilyGo_T-
 $(eval $(call FIRMWARE_TARGET,ThinkNode_M1_companion_ble_ota,zip,ThinkNode_M1_companion_ble_ota_$(COMPANION_VERSION)))
 $(eval $(call FIRMWARE_TARGET,ProMicro_E22_900M33S_repeater,zip,ProMicro_E22_900M33S_repeater-$(REPEATER_VERSION),bin))
 $(eval $(call FIRMWARE_TARGET,SenseCap_Solar_repeater_loraota,zip,SenseCap_Solar_repeater_loraota_$(REPEATER_VERSION),bin))
-
-# Freeze the legacy receiver set before adding HSM targets. Legacy
-# companion releases have their own version and are not part of this set.
-LEGACY_RECEIVERS := $(foreach spec,$(RELEASE_ITEMS),$(if $(or $(findstring _repeater,$(spec)),$(findstring _sensor,$(spec))),$(spec)))
 
 # Preserve direct build, install and clean commands for existing users.
 .PHONY: Xiao_S3_WIO_repeater install-Xiao_S3_WIO_repeater clean-Xiao_S3_WIO_repeater
@@ -126,6 +122,16 @@ HSM_COMPANION_ZIP := WioTrackerL1Pro_hsm_companion_ble_ota \
   ThinkNode_M1_hsm_companion_ble_ota
 HSM_COMPANIONS := $(HSM_COMPANION_BIN) $(HSM_COMPANION_ZIP)
 HSM_ENVS := $(HSM_REPEATERS) $(HSM_COMPANIONS)
+
+# Register the same receiver-capable parents for direct builds and releases.
+# Keep pre-existing names and filenames (including the two WIO aliases).
+legacy_parents = $(shell awk '/^custom_hsm_package/ { pkg=$$3 } \
+  /^custom_hsm_group/ { group=$$3 } \
+  /^custom_loraota_parent/ && pkg=="$(1)" && ("$(HSM_PROFILE)"=="all" || group=="$(HSM_PROFILE)") {print $$3}' hsm/targets.ini)
+EXISTING_ENVS := $(foreach spec,$(RELEASE_ITEMS),$(firstword $(subst |, ,$(spec))))
+$(foreach e,$(filter-out $(EXISTING_ENVS),$(call legacy_parents,bin)),$(eval $(call FIRMWARE_TARGET,$(e),bin,$(e)_$(REPEATER_VERSION))))
+$(foreach e,$(filter-out $(EXISTING_ENVS),$(call legacy_parents,dfu)),$(eval $(call FIRMWARE_TARGET,$(e),zip,$(e)-$(REPEATER_VERSION),bin)))
+LEGACY_RECEIVERS := $(foreach spec,$(RELEASE_ITEMS),$(if $(or $(findstring _repeater,$(spec)),$(findstring _sensor,$(spec))),$(spec)))
 
 $(foreach e,$(HSM_REPEATER_BIN),$(eval $(call FIRMWARE_TARGET,$(e),bin,$(e)_$(HSM_REPEATER_VERSION))))
 $(foreach e,$(HSM_REPEATER_DFU),$(eval $(call FIRMWARE_TARGET,$(e),zip,$(e)-$(HSM_REPEATER_VERSION),bin)))

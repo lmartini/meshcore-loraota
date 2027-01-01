@@ -104,6 +104,21 @@ void start(lota_receiver_t& r,const ImageInfo& info,uint32_t id=10) {
 int main() {
   Image image;ImageInfo info{};const char* error;
   assert(inspectImage(image,info,error)&&info.board==TEST_BOARD);
+  // Every registered S3 ID must pass the real companion image scanner.
+  const uint32_t additional[]={
+#define LOTA_S3(profile,id,mb,drive,label) id,
+#include "S3Boards.def"
+#undef LOTA_S3
+  };
+  for(uint32_t id:additional) {
+    lota_put32(image.bytes.data()+1036,id);
+    assert(esp32BoardName(id)&&appStart(id)==ESP32_APP_START);
+    assert(maxImageSize(id)==MAX_IMAGE_SIZE);
+    assert(inspectImage(image,info,error)&&info.board==id);
+  }
+  lota_put32(image.bytes.data()+1036,4099);
+  assert(!esp32BoardName(4099)&&!inspectImage(image,info,error));
+  lota_put32(image.bytes.data()+1036,TEST_BOARD);
   // Reject wrong MCU, merged bootloader, marker mismatches and duplicates.
   auto saved=image.bytes;
   image.bytes[12]=0;assert(!inspectImage(image,info,error));image.bytes=saved;

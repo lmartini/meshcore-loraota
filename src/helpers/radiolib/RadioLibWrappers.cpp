@@ -1,5 +1,8 @@
 
 #define RADIOLIB_STATIC_ONLY 1
+#ifdef MESHCORE_ESP32_LORA_OTA
+#include <helpers/esp32/LoraOTA.h>
+#endif
 #include "RadioLibWrappers.h"
 
 #define STATE_IDLE       0
@@ -198,6 +201,9 @@ uint32_t RadioLibWrapper::getEstAirtimeFor(int len_bytes) {
 }
 
 bool RadioLibWrapper::startSendRaw(const uint8_t* bytes, int len) {
+#ifdef MESHCORE_ESP32_LORA_OTA
+  esp32_lora_ota::transmitting(true);
+#endif
   _board->onBeforeTransmit();
   int err = _radio->startTransmit((uint8_t *) bytes, len);
   if (err == RADIOLIB_ERR_NONE) {
@@ -207,6 +213,9 @@ bool RadioLibWrapper::startSendRaw(const uint8_t* bytes, int len) {
   MESH_DEBUG_PRINTLN("RadioLibWrapper: error: startTransmit(%d)", err);
   idle();   // trigger another startRecv()
   _board->onAfterTransmit();
+#ifdef MESHCORE_ESP32_LORA_OTA
+  esp32_lora_ota::transmitting(false);
+#endif
   return false;
 }
 
@@ -222,6 +231,9 @@ bool RadioLibWrapper::isSendComplete() {
 void RadioLibWrapper::onSendFinished() {
   _radio->finishTransmit();
   _board->onAfterTransmit();
+#ifdef MESHCORE_ESP32_LORA_OTA
+  esp32_lora_ota::transmitting(false);
+#endif
   state = STATE_IDLE;
 }
 

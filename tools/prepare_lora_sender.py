@@ -11,7 +11,22 @@ import zipfile
 
 START, END, MAILBOX = 0x26000, 0xD4000, 0x2003FF80
 
-ESP32_BOARDS = {3233: 'XIAO S3', 2900: 'E290', 2902: 'E290 2W'}
+ESP32_BOARDS = {3233: 'XIAO S3 WIO', 2900: 'E290', 2902: 'E290 2W'}
+# Use the firmware registry so command-line senders and receiver checks cannot
+# disagree with the companion and HSM last hop about IDs or image limits.
+S3_PROFILES = {}
+_table = Path(__file__).resolve().parents[1] / 'examples/simple_sensor/lora_sender/S3Boards.def'
+for _line in _table.read_text().splitlines():
+    if not _line.strip() or _line.startswith('//'):
+        continue
+    _m = re.fullmatch(r'LOTA_S3\((\w+), (\d+), (8|16), (\d+), "([^"]+)"\)', _line)
+    if not _m:
+        raise ValueError('Malformed S3 profile: ' + _line)
+    _key, _id, _mb, _drive, _label = _m.groups()
+    if _key in S3_PROFILES or int(_id) in (*ESP32_BOARDS, 4631, 3401, 52840, 9033, 0):
+        raise ValueError('Duplicate or invalid S3 profile: ' + _line)
+    ESP32_BOARDS[int(_id)] = _label
+    S3_PROFILES[_key] = (int(_id), int(_mb), int(_drive))
 
 def app_start(board):
     return 0x10000 if board in ESP32_BOARDS else 0x27000 if board == 52840 else START

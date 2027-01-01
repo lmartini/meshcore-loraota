@@ -11,7 +11,14 @@ import subprocess
 OUTPUT = Path("hsm/targets.ini")
 # Keep one canonical image when both stock and OTA configurations are available.
 PREFER_OTA = {"SenseCap_Solar_repeater", "Xiao_S3_WIO_repeater"}
-CORE_RELAYS = {"Heltec_v3_repeater", "heltec_v4_repeater"}
+# The original ten core repeaters remain mandatory. Receiver support is
+# independent of the release tier (e.g. a serial bridge remains extended).
+CORE_REPEATERS = {
+    "Heltec_v3_repeater", "heltec_v4_repeater", "Heltec_E290_repeater",
+    "Heltec_E290_2W_repeater", "Xiao_S3_WIO_repeater_loraota",
+    "Xiao_nrf52_repeater", "SenseCap_Solar_repeater_loraota",
+    "RAK_4631_repeater", "RAK_3401_repeater", "ProMicro_E22_900M33S_repeater",
+}
 
 
 def targets(config):
@@ -43,9 +50,11 @@ def targets(config):
         if name in result:
             raise ValueError("Duplicate HSM target " + name)
         package = ("dfu" if ota else "zip") if nordic else "bin"
-        group = "core" if parent in CORE_RELAYS or (ota and not parent.endswith("_gps_power")) else "extra"
+        group = "core" if parent in CORE_REPEATERS else "extra"
         lines = [f"[env:{name}]", f"extends = env:{parent}",
                  f"custom_hsm_package = {package}", f"custom_hsm_group = {group}"]
+        if ota:
+            lines += [f"custom_loraota_parent = {parent}"]
         if parent == "Xiao_nrf52_repeater":
             lines += ["extra_scripts = ${nrf52_base.extra_scripts}",
                       "  post:variants/rak4631/fix_bsec_lib.py"]
