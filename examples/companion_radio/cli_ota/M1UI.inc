@@ -119,14 +119,14 @@ static void m1Poll(){
   if(m1_page==M1Page::Home){
     switch(m1_selected){
       case 0:m1Page(M1Page::Nearby);break;
-      case 1:m1Page(M1Page::Saved);break;
-      case 2:m1Files();break;
-      case 3:
+      case 2:m1Page(M1Page::Saved);break;
+      case 3:m1Files();break;
+      case 5:
         m1Page(M1Page::Frequency);m1_digit=0;
         snprintf(m1_frequency,sizeof(m1_frequency),"%lu.%06lu",(unsigned long)(frequency/1000000),(unsigned long)(frequency%1000000));break;
       case 4:m1Run(fsk_enabled?"ota fsk off":"ota fsk on");break;
-      case 5:m1Page(M1Page::Storage);break;
-      case 6:m1Run("ota companion");break;
+      case 6:m1Page(M1Page::Storage);break;
+      case 1:m1Run("ota companion");break;
     }
   }else if(m1_page==M1Page::Files){
     m1_file_index=m1_selected;m1Page(M1Page::FileName);
@@ -180,7 +180,7 @@ static void m1Paint(){
     const uint32_t sec=transfer_clock.elapsed(transferNowMs())/1000;
     snprintf(text,sizeof(text),"%lu:%02lu retry:%lu",(unsigned long)(sec/60),(unsigned long)(sec%60),(unsigned long)sender.retries());m1Line(5,text);
     m1Line(6,selected_file);
-    m1Line(7,screen==Screen::Result?"Session retained":sender.recovering()?"Recovering link":sender.probingFSK()?"Probing GFSK":"Sending firmware");
+    m1Line(7,quietReturn.active()?"Auto exit: 30s quiet":screen==Screen::Result?"Session retained":sender.recovering()?"Recovering link":sender.probingFSK()?"Probing GFSK":"Sending firmware");
     m1Line(8,screen==Screen::Result?"Page/Fn: menu":"Hold Fn 2s: cancel");
   }else if(screen==Screen::Confirm){
     m1Line(0,"Overwrite target?");m1Line(1,entries[chosen].name);
@@ -209,7 +209,7 @@ static void m1Paint(){
     for(unsigned i=(m1_selected/M1_ROWS)*M1_ROWS;i<count&&i<(m1_selected/M1_ROWS+1)*M1_ROWS;++i){
       const char mark=i==m1_selected?'>':' ';
       if(m1_page==M1Page::Home){
-        static const char* const names[]={"Nearby receivers","Saved sessions","Firmware files","Frequency","GFSK","Storage","Companion mode"};
+        static const char* const names[]={"Find receivers","Return to companion","Saved sessions","Firmware files","GFSK","Frequency","Storage"};
         snprintf(text,sizeof(text),"%c %s%s",mark,names[i],i==4?(fsk_enabled?": ON":": OFF"):"");
       }else if(m1_page==M1Page::Files)snprintf(text,sizeof(text),"%c %u %s",mark,i+1,m1_files[i]);
       else if(m1_page==M1Page::Saved)snprintf(text,sizeof(text),"%c %u %s",mark,i+1,entries[i].name);

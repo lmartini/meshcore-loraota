@@ -243,6 +243,13 @@ public:
   bool temporaryActive() const { return running && temporary; }
   unsigned renewals() const { return extensions; }
   unsigned progress() const { return node.progress; }
+#ifdef HSM_OTA_CONTROLLER
+  unsigned linkPeriod() const { return node.period; }
+  unsigned linkLevel() const { return node.tx.speed.level; }
+  unsigned linkRetries() const { return node.retrans; }
+  int linkRSSI() const { return rf.rssi; }
+  int linkSNR() const { return rf.snr; }
+#endif
   bool finished() const { return !running && !strcmp(result,"done"); }
   bool busy() const { return running; }
   bool held() const { return rf.detached; }

@@ -11,7 +11,11 @@ uint64_t sleep_us=0;
 mesh::MainBoard board;
 MockRadio radio;MockDisplay display;MockSensors sensors;MockWire Wire;
 namespace mock_nvs {std::map<std::string,std::vector<uint8_t>> records;bool fail_write=false,corrupt_write=false;}
-namespace companion_ota {void prepareBatterySleep(){events.push_back("ota");}}
+namespace companion_ota {
+bool panelBusy=false;
+bool displayPending(){return panelBusy;}
+void prepareBatterySleep(){events.push_back("ota");}
+}
 template<class F> void expectSleep(F f,uint32_t sec){bool slept=false;try{f();}catch(Sleeping&){slept=true;}assert(slept && sleep_us==uint64_t(sec)*1000000);}
 #ifdef E290_REPEATER
 int main(){
@@ -84,9 +88,12 @@ int main(){
  char reply[128];command("battery.protect off",reply,sizeof(reply));assert(strstr(reply,"saved"));
  beforeBoardBegin();assert(!recovery.active());board.mv=3300;expectSleep(beforeBoardBegin,30);
  // An unresponsive radio gets reset held low instead of a false sleep cookie.
+ // A busy panel must not hold up emergency shutdown or race turnOff().
+ events.clear();companion_ota::panelBusy=true;
  command("battery reset",reply,sizeof(reply));radio.sleep_result=-1;board.mv=2999;
  fake_ms+=300000;poll();fake_ms+=250;poll();fake_ms+=250;expectSleep(poll,30);
- assert(levels[12]==LOW);
+ assert(levels[12]==LOW && levels[18]==LOW);
+ assert(std::find(events.begin(),events.end(),"display")==events.end());
  // Failed radio initialization sleeps instead of an endless halt.
  events.clear();expectSleep(radioFailed,1800);assert(events.empty());
  puts("PASS: E290 hardware adapter with mocked SDK: boot boundary, retained GPIOs, recovery, OTA/USB/network shutdown order, reset latch, disabled-runtime boot gate, radio-failure backoff");

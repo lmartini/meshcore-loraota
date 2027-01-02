@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
-// Keep the picker separate from the direct sender. No OLED I/O during RF slots.
+// Keep the picker separate from the direct sender. Only the worker writes progress during RF slots.
 void hsmPanel(hsm::live::TransferCLI& local) {
   auto& job=hsmController;
   static bool open=false,confirm=false,shown=false;
+  static QuietReturn dismiss;
   static uint32_t last=0;
   static unsigned scroll=0;
   uint32_t now=millis();
@@ -27,8 +28,18 @@ void hsmPanel(hsm::live::TransferCLI& local) {
     }
     next=select=cancel=false;
   }
+  if (!job.picking() && !job.result()) {
+    if (cancel) job.cancel();
+    else showLink(local);
+    return;
+  }
+  linkTimer.active=false;
+  if (!progress.release()) return;
   if (job.result()) {
-    if (shown && (next || select)) {
+    // The final relay owns beacon reception. The controller is back on
+    // MeshCore and only needs to dismiss the successful result.
+    if (!shown) dismiss.finish(job.succeeded(),millis());
+    if (shown && (dismiss.due(millis()) || next || select)) {
       job.dismiss(); image.close(); open=false;
       if (restore_ui) restore_ui();
       return;
@@ -49,7 +60,7 @@ void hsmPanel(hsm::live::TransferCLI& local) {
       confirm=true; scroll=0;
     }
   }
-  if (local.busy() || job.transferring() || (!next && !select && now-last<1100)) return;
+  if (local.busy() || (!next && !select && now-last<1100)) return;
   last=now;
   display.turnOn(); display.startFrame(); display.setTextSize(1);
   display.setColor(UIColor::primary_txt);

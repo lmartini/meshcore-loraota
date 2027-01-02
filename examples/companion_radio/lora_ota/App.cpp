@@ -19,11 +19,13 @@
 #include <stdio.h>
 #include "SessionToken.h"
 
+#include "../lora_ota/TransferDisplay.h"
+#include "../lora_ota/QuietReturn.h"
+#include "../lora_ota/SenderMenu.h"
 extern RADIO_CLASS radio;
 #ifdef HSM_OTA_CONTROLLER
 #include <meshcore/Controller.h>
 extern hsm::live::Controller hsmController;
-extern bool startHsmMenu();
 #endif
 namespace companion_ota {
 using namespace lora_sender;
@@ -34,6 +36,7 @@ static bool fsk_enabled=false;
 static bool nv_ready=false,enabled=false,enter_pending=false,leave_pending=false,dirty=true;
 static uint32_t requested_at=0,frequency=912000000,last_paint=0;
 static TransferClock transfer_clock;
+static QuietReturn quietReturn;
 static uint64_t transferNowMs(){return uint64_t(esp_timer_get_time())/1000u;}
 static Entry entries[MAX_SESSIONS]{};
 static Pending pending[MAX_SESSIONS]{};
@@ -51,12 +54,6 @@ static unsigned file_count=0,selected=0,home=0,digit=0;
 static char edit_frequency[11];
 enum class Screen { Home, Targets, Saved, Files, Confirm, Sending, Result, USB, Frequency, Format };
 static Screen screen=Screen::Home;
-static const char* items[]={"Find receivers","Saved sessions","USB file transfer","Frequency","FSK boost","Format storage","Return to companion"
-#ifdef HSM_OTA_CONTROLLER
-  ,"HSM LoRaOTA"
-#endif
-};
-static constexpr unsigned menuSize=sizeof(items)/sizeof(items[0]);
 class FileImage: public ImageReader {
   FILE* file=nullptr; uint32_t bytes=0;
 public:
@@ -125,6 +122,7 @@ public:
     noise_samples[noise_next]=value;noise_next=(noise_next+1)%16;
     if(noise_count<16)++noise_count;
   }
+  bool listening() const { return ready; }
   bool begin(uint32_t hz) {
 #ifdef HELTEC_E290_2W
     radio.setRfSwitchPins(SX126X_RXEN, RADIOLIB_NC);
@@ -159,6 +157,7 @@ public:
   }
   uint32_t now() const override{return millis();}
 } transport;
+#include "../lora_ota/TransferDisplay.inc"
 static void message(const char* s){snprintf(notice,sizeof(notice),"%s",s);dirty=true;}
 static bool persist() {
   if(!nv_ready)return false;
@@ -190,6 +189,7 @@ static void buttonLabels(int y, const char* user, const char* boot) {
 // session and menu. HSM keeps MeshCore available for route negotiation.
 void hsmPanel(hsm::live::TransferCLI& local) {
   static bool open=false,confirm=false,repaint=false,shown=false;
+  static QuietReturn dismiss;
   static uint32_t last=0;
   auto& job=hsmController;
   if (job.discovering()) {
@@ -203,8 +203,18 @@ void hsmPanel(hsm::live::TransferCLI& local) {
   auto next=next_button.update(digitalRead(0)==LOW,millis());
   auto select=select_button.update(digitalRead(21)==LOW,millis());
   if (local.busy() && job.result()) return;
+  if (!job.picking() && !job.result()) {
+    if (next==Button::Long) job.cancel();
+    else showLink(local);
+    return;
+  }
+  linkTimer.active=false;
+  if (!progress.release()) return;
   if (job.result()) {
-    if (shown && (next==Button::Short || select==Button::Short)) {
+    // The final relay owns beacon reception. The controller is back on
+    // MeshCore and only needs to dismiss the successful result.
+    if (!shown) dismiss.finish(job.succeeded(),millis());
+    if (shown && (dismiss.due(millis()) || next==Button::Short || select==Button::Short)) {
       job.dismiss(); image.close(); open=false;
       if (restore_ui) restore_ui();
       return;
@@ -225,10 +235,10 @@ void hsmPanel(hsm::live::TransferCLI& local) {
       }
       confirm=repaint=true;
     } else if (confirm && select==Button::Long) {
-      job.select(image,info); repaint=true;
+      job.select(image,info); return;
     }
-  } else if (next==Button::Long) { job.cancel(); return; }
-  if (local.busy() || job.transferring() || (!repaint && (job.picking() || millis()-last<15000))) return;
+  }
+  if (local.busy() || (!repaint && (job.picking() || millis()-last<15000))) return;
   repaint=false;
   display.turnOn(); display.startFrame(); display.setTextSize(1); display.setColor(UIColor::primary_txt);
   char text[140];
@@ -259,7 +269,6 @@ void hsmPanel(hsm::live::TransferCLI& local) {
 }
 #endif
 static void paint() {
-  // Throttle from refresh completion: e-paper work blocks the sender loop.
   display.turnOn();display.startFrame();display.setTextSize(1);display.setColor(UIColor::primary_txt);
   char text[128],noise[12]="--",signal[12]="--";
   if(transport.hasNoise())snprintf(noise,sizeof(noise),"%ld",lroundf(transport.noiseFloor()));
@@ -270,7 +279,7 @@ static void paint() {
   line(0,text);
   switch(screen) {
     case Screen::Home:
-      for(unsigned i=0;i<menuSize;++i){snprintf(text,sizeof(text),"%c %s%s",home==i?'>':' ',items[i],i==4?(fsk_enabled?": ON":": OFF"):"");line(16+(menuSize==8?10:11)*i,text);}
+      for(unsigned i=0;i<menuSize;++i){snprintf(text,sizeof(text),"%c %s%s",home==i?'>':' ',items[i].label,items[i].action==Action::Boost?(fsk_enabled?": ON":": OFF"):"");line(16+(menuSize==8?10:11)*i,text);}
       line(99,notice);buttonLabels(114,"USER: select","BOOT: next");break;
     case Screen::Targets: case Screen::Saved: {
       unsigned count=screen==Screen::Targets?seen_count:entry_count;
@@ -305,18 +314,7 @@ static void paint() {
       else snprintf(text,sizeof(text),"RAK%u  %u bytes",unsigned(info.board),unsigned(info.size));
       line(56,text);
       line(77,"Overwrites target; no rollback");line(96,notice);buttonLabels(114,"USER hold 2s: send","BOOT: back");break;
-    case Screen::Sending:
-      line(20,entries[chosen].name);line(38,files[selected]);
-      snprintf(text,sizeof(text),"%u%%  %u/%u bytes",unsigned(sender.offset()*100/sender.size()),unsigned(sender.offset()),unsigned(sender.size()));line(58,text);
-      {
-        const uint64_t seconds=transfer_clock.elapsed(transferNowMs())/1000u;
-        snprintf(text,sizeof(text),"Retries %u  Elapsed %u:%02u",unsigned(sender.retries()),
-                 unsigned(seconds/60u),unsigned(seconds%60u));line(80,text);
-      }
-      if(sender.speedLevel()==4)snprintf(text,sizeof(text),"GFSK 300k BW467%s",sender.recovering()?" recovering":sender.probingFSK()?" probing":" auto");
-      else snprintf(text,sizeof(text),"SF%u BW%u CR4/5%s",sender.speedLevel()==0?7:sender.speedLevel()==1?6:5,
-               sender.speedLevel()==3?500:250,sender.recovering()?" recovering":" auto");line(97,text);
-      buttonLabels(114,"USER hold 2s: cancel","");break;
+    case Screen::Sending: break; // Rendered by the display worker.
     case Screen::Result: {
       const bool complete=sender.state()==Sender::State::Complete;
       const uint32_t total=sender.size();
@@ -329,7 +327,7 @@ static void paint() {
       snprintf(text,sizeof(text),"Elapsed %u:%02u  Retries %u",unsigned(seconds/60u),
                unsigned(seconds%60u),unsigned(sender.retries()));line(66,text);
       line(82,complete?"Image accepted; target reboot pending.":sender.error());
-      line(98,complete?"Saved session retained.":sender.dataSent()?"Retry available; session retained.":"No application data sent.");
+      line(98,complete?"Companion after 30s without beacons.":sender.dataSent()?"Retry available; session retained.":"No application data sent.");
       buttonLabels(114,"USER: menu","BOOT: menu");break;
     }
     case Screen::USB:
@@ -383,12 +381,13 @@ static void startSend() {
   uint32_t id;do{id=esp_random();}while(!id);
   sender.allowFSK(fsk_enabled);
   if(!sender.begin(image,info,session,id)){message("Invalid transfer request");return;}
-  transfer_clock.start(transferNowMs());screen=Screen::Sending;dirty=true;
+  directTimer.active=false;transfer_clock.start(transferNowMs());screen=Screen::Sending;dirty=true;
 }
 static void discovery() {
   uint8_t packet[FRAME_MAX],id[8];uint32_t board_id;
   int n=transport.receive(packet,sizeof(packet));
   if(n<=0||!readBeacon(packet,size_t(n),frequency,board_id,id))return;
+  quietReturn.heard(millis()); // Also count unpaired receivers and a full list.
   int entry=-1;
   for(unsigned i=0;i<entry_count;++i)if(verifyBeacon(packet,size_t(n),entries[i].session)){entry=int(i);break;}
   unsigned pos=0;while(pos<seen_count&&memcmp(id,seen[pos].id,8))++pos;
@@ -435,18 +434,18 @@ static void events(Button::Event next,Button::Event select) {
   }
   if(screen==Screen::Files){if(next==Button::Short&&file_count)selected=(selected+1)%file_count;else if(select==Button::Short)chooseFile();return;}
   if(next==Button::Short)home=(home+1)%menuSize;
-  if(select==Button::Short){selected=0;notice[0]=0;switch(home){
-    case 0:seen_count=0;if(transport.begin(frequency))screen=Screen::Targets;else message("Radio setup failed");break;
-    case 1:screen=Screen::Saved;break;
-    case 2:image.close();if(storage.exportUSB())screen=Screen::USB;else message("USB export failed: check/format storage");break;
-    case 3:snprintf(edit_frequency,sizeof(edit_frequency),"%03u.%06u",unsigned(frequency/1000000),unsigned(frequency%1000000));digit=0;screen=Screen::Frequency;break;
-    case 4:
+  if(select==Button::Short){selected=0;notice[0]=0;switch(items[home].action){
+    case Action::Find:seen_count=0;if(transport.begin(frequency))screen=Screen::Targets;else message("Radio setup failed");break;
+    case Action::Saved:screen=Screen::Saved;break;
+    case Action::Usb:image.close();if(storage.exportUSB())screen=Screen::USB;else message("USB export failed: check/format storage");break;
+    case Action::Frequency:snprintf(edit_frequency,sizeof(edit_frequency),"%03u.%06u",unsigned(frequency/1000000),unsigned(frequency%1000000));digit=0;screen=Screen::Frequency;break;
+    case Action::Boost:
       if(nv_ready&&nv.putBool("fsk",!fsk_enabled)==1){fsk_enabled=!fsk_enabled;message(fsk_enabled?"FSK boost enabled; probe before use":"FSK boost disabled");}
       else message("FSK setting not saved");break;
-    case 5:screen=Screen::Format;break;
-    case 6:leave_pending=true;requested_at=millis();break;
+    case Action::Format:screen=Screen::Format;break;
+    case Action::Return:leave_pending=true;requested_at=millis();break;
 #ifdef HSM_OTA_CONTROLLER
-    case 7:
+    case Action::Hsm:
       if (!hsmController.menuReady()) { message("First run hsm route <target>"); break; }
       // Restore the ordinary mesh before starting far-end commissioning.
       image.close();
@@ -455,10 +454,13 @@ static void events(Button::Event next,Button::Event select) {
       if (!startHsmMenu()) hsmController.reject("Check HSM route and settings");
       if (restore_ui) restore_ui();
       break;
+#else
+    case Action::Hsm:break; // No HSM row in legacy builds.
 #endif
   }}
 }
 void begin(NodePrefs* p,void (*restoreUI)()) {
+  progress.begin(renderProgress);
   prefs=p;restore_ui=restoreUI;
   nv_ready=nv.begin("lora-sender",false);
 #ifdef HSM_OTA_CONTROLLER
@@ -542,6 +544,7 @@ bool command(const char* text,char* reply,size_t cap) {
   }
   snprintf(reply,cap,"%s",result);return true;
 }
+#include "../lora_ota/AfterTransfer.inc"
 void loop(bool quiet) {
   uint32_t now=millis();
   auto next=next_button.update(digitalRead(0)==LOW,now);
@@ -550,14 +553,15 @@ void loop(bool quiet) {
     if(select==Button::Long)requestEnter();
     if(enter_pending&&uint32_t(now-requested_at)>30000){enter_pending=false;message("Mesh TX busy; sender entry cancelled");}
     if(enter_pending&&quiet&&uint32_t(now-requested_at)>500){
-      enter_pending=false;enabled=true;screen=Screen::Home;seen_count=0;dirty=true;
+      enter_pending=false;enabled=true;screen=Screen::Home;home=0;seen_count=0;dirty=true;
       display.turnOn();
       if(!transport.begin(frequency)){message("OTA radio init failed; return to companion");}
       else if(!notice[0])message("Companion paused; USB CLI available");
     }else return;
   }else events(next,select);
   if (!enabled) return;
-  if(leave_pending&&uint32_t(now-requested_at)>500){
+  if ((automaticReturn() || (leave_pending && uint32_t(now-requested_at)>=500)) && progress.release()) {
+    quietReturn.cancel();
     leave_pending=false;image.close();
     if(restoreRadio()){enabled=false;have_session=false;memset(&session,0,sizeof(session));if(restore_ui)restore_ui();return;}
     message("Mesh radio restore failed; retry exit");
@@ -565,19 +569,14 @@ void loop(bool quiet) {
   if(storage.pollEject()){scanFiles();screen=Screen::Home;message(storage.local()?"USB ejected; files reloaded":"FAT mount failed; format/check storage");}
   if(!sender.active()||!sender.waiting())transport.sampleNoise();
   if(screen==Screen::Sending){
-    // Render at a safe boundary BEFORE starting the next packet exchange.
-    // Never block on the e-paper panel while an ACK is outstanding.
-    if(sender.active()&&!sender.waiting()&&(dirty||uint32_t(millis()-last_paint)>=5000))paint();
     if(sender.active()&&!sender.waiting())transport.sampleNoise();
     sender.tick(transport);
-    if(!sender.active()){
-      transfer_clock.stop(transferNowMs());
-      image.close();screen=Screen::Result;message(sender.state()==Sender::State::Complete?"Transfer complete":sender.error());
-    }else if(!sender.waiting()&&uint32_t(millis()-last_paint)>=5000)dirty=true;
+    if(sender.active())directProgress(files[selected]);
+    if(!sender.active())finishDirect();
   }else if(screen==Screen::Targets)discovery();
   // Refresh the idle noise estimate, without repainting on every sample.
   if(screen!=Screen::Sending&&screen!=Screen::Result&&uint32_t(millis()-last_paint)>=2000)dirty=true;
-  if(dirty&&(!sender.active()||!sender.waiting()))paint();
+  if(dirty&&screen!=Screen::Sending&&progress.release())paint();
 }
 }
 #endif

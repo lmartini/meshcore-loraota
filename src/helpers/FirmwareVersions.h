@@ -3,7 +3,7 @@
 // Release numbers shared by firmware, Make and tools/hsm_release.py.
 // Keep each quoted value on a single line. Use HSMv1-Release.sh version.
 #define MC_HSM_REPEATER_RELEASE "2.9.3"
-#define MC_HSM_COMPANION_RELEASE "3.8.1"
+#define MC_HSM_COMPANION_RELEASE "3.8.2"
 #define MC_LORAOTA_RELEASE "2.8.4"
 #define MC_LEGACY_COMPANION_RELEASE "3.7.2"
 

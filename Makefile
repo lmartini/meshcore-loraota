@@ -145,6 +145,7 @@ $(foreach e,$(HSM_COMPANION_BIN),$(eval $(call FIRMWARE_TARGET,$(e),bin,$(e)_$(H
 $(foreach e,$(HSM_COMPANION_ZIP),$(eval $(call FIRMWARE_TARGET,$(e),zip,$(e)_$(HSM_COMPANION_VERSION))))
 
 HSM_ITEMS := $(filter $(addsuffix |%,$(HSM_ENVS)),$(RELEASE_ITEMS))
+HSM_COMPANION_ITEMS := $(filter $(addsuffix |%,$(HSM_COMPANIONS)),$(HSM_ITEMS))
 COMBINED_ITEMS := $(strip $(HSM_ITEMS) $(LEGACY_RECEIVERS))
 # Ordinary builds share the release scheduler. Keep single-board commands,
 # aliases and all existing install recipes. Never prebuild across a clean.
@@ -203,6 +204,7 @@ help:
 	  'Default install directory: ../../firmware' \
 	  'make release-build RELEASE_TAG=TAG     Clean-build and stage selected images' \
 	  'make release-build-companion RELEASE_TAG=TAG  Stage companion images only' \
+	  'make release-build-hsm-companion RELEASE_TAG=TAG  Stage only HSM companions' \
 	  'make release-list-combined             List HSM and legacy receivers' \
 	  'make release-build-combined RELEASE_TAG=TAG  Stage HSM and legacy receivers' \
 	  'make release-build-hsm RELEASE_TAG=TAG  Stage HSM images only' \
@@ -221,6 +223,9 @@ release-build-combined: RELEASE_ITEMS := $(COMBINED_ITEMS)
 release-build-combined: release-build
 release-build-hsm: RELEASE_ITEMS := $(HSM_ITEMS)
 release-build-hsm: release-build
+.PHONY: release-build-hsm-companion
+release-build-hsm-companion: RELEASE_ITEMS := $(HSM_COMPANION_ITEMS)
+release-build-hsm-companion: release-build
 
 # Reuse the full release pipeline, selecting only companion environments.
 release-build-companion: RELEASE_ITEMS := $(foreach item,$(RELEASE_ITEMS),$(if $(findstring _companion_,$(firstword $(subst |, ,$(item)))),$(item)))

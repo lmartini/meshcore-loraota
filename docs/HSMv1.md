@@ -245,6 +245,12 @@ Auto HSM-3 2/2
 
 Automatic preview can take at least 15 seconds for the first listen plus 15 seconds for each reachable candidate, in addition to login and paging. A missing management reply can add 45 seconds. Use `hsm state` while waiting. Automatic update repeats discovery after preview.
 
+### Choose a transfer from the sender menu
+
+On the E290, E290 2W and Wio Tracker L1 Pro, the first four items are **Find receivers**, **HSM LoRaOTA**, **USB file transfer** and **Return to companion**. Legacy builds omit the HSM item. USB file transfer manages files on the local companion only.
+
+Run `hsm route <target>` in companion mode first. After the preview succeeds, choose **HSM LoRaOTA** to restore the mesh radio and open the HSM workflow for that target. Automatic routing repeats discovery. Check the target and file before confirming. The existing `hsm loraota <target>` command also opens this workflow.
+
 ### Use the E290 controls
 
 | Screen | USER on the left | BOOT on the right |
@@ -252,9 +258,9 @@ Automatic preview can take at least 15 seconds for the first listen plus 15 seco
 | Files | Tap to open and inspect | Tap for next file |
 | Confirmation | Hold to start update | Tap to return to files |
 | Discovery or transfer | Watch progress | Hold to cancel |
-| Result | Tap to dismiss | A short press also dismisses |
+| Result | Tap to dismiss early | A short press also dismisses |
 
-Check the target name, role, key prefix, hop count, file, board ID and byte count. Keep the sender powered and reachable. Leave the legacy direct sender screen before using HSM. The HSM picker operates in companion mode.
+Check the target name, role, key prefix, hop count, file, board ID and byte count. Keep the sender powered and reachable. The HSM picker operates in companion mode. The HSM menu item exits the direct sender automatically.
 
 ### Understand the stages
 
@@ -267,7 +273,15 @@ Check the target name, role, key prefix, hop count, file, board ID and byte coun
 | Transfer | Training, forwarding and receiving target acknowledgments. |
 | Verify | Confirming completion and release along the path. |
 
-`hsm state` reports the current target, stage, relay count, node and byte progress when available. The panel can pause during radio activity. A growing renewal count in `hsm continuous` is normal on long uploads.
+`hsm state` reports the current target, stage, relay count, node and byte progress when available. During an update the companion queues the latest screen every two seconds on e-paper or every half second on OLED. A slow display may skip intermediate readings. Direct LoRaOTA uses the same background display task.
+
+The four HSM controllers show the target, mode, hops, elapsed time, bytes and percentage. Byte counts include completed segments. During transfer, `L` is the local link speed level, `P` the scheduling period and `ext` the number of grant renewals. Retries count local HSM retransmissions for the current reservation. RX and SNR describe the local radio link when available. Use `hsm ota` on the last relay for its direct LoRaOTA statistics. A growing renewal count is normal on long uploads.
+
+### Automatic return
+
+After a successful direct LoRaOTA update, the companion resumes listening at SF7/BW250 on the transfer frequency. It returns to normal companion mode after 30 consecutive seconds without a recognized LoRaOTA beacon. A beacon from any supported receiver on that frequency restarts the timer, including one without a saved key. Leaving the result screen manually cancels the timer.
+
+For HSM, the final relay handles the direct radio link. The companion stays on MeshCore after path release and dismisses a successful result after 30 seconds. Failed and cancelled jobs stay available for review.
 
 > Success requires the final receiver acknowledgment and path release. Verify the running version after reboot. A progress counter at 100% alone does not confirm the installed version.
 

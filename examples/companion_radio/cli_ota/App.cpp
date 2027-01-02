@@ -26,6 +26,8 @@
 #ifdef THINKNODE_M1
 #include "../../simple_sensor/lora_sender/Buttons.h"
 #endif
+#include "../lora_ota/TransferDisplay.h"
+#include "../lora_ota/QuietReturn.h"
 extern RADIO_CLASS radio;
 extern DataStore store;
 namespace companion_ota {
@@ -42,6 +44,7 @@ static FileImage image;
 static bool fsk_enabled=false,nv_ready=false,enabled=false,enter_pending=false,leave_pending=false,dirty=true;
 static uint32_t requested_at=0,frequency=912000000,last_paint=0;
 static TransferClock transfer_clock;
+static QuietReturn quietReturn;
 static uint64_t transferNowMs(){static uint32_t last=millis();static uint64_t total=last;
  uint32_t now=millis();total+=uint32_t(now-last);last=now;return total;}
 static Entry entries[MAX_SESSIONS]{};
@@ -122,6 +125,7 @@ public:
     noise_samples[noise_next]=value;noise_next=(noise_next+1)%16;
     if(noise_count<16)++noise_count;
   }
+  bool listening() const { return ready; }
   bool begin(uint32_t hz) {
     tuned_hz=hz;fsk_mode=false;
     ready=have_rssi=false;noise_count=noise_next=0;
@@ -175,6 +179,7 @@ public:
   }
   uint32_t now() const override{return millis();}
 } transport;
+#include "../lora_ota/TransferDisplay.inc"
 
 static void message(const char* s){snprintf(notice,sizeof(notice),"%s",s);dirty=true;}
 static bool persist() {
@@ -200,6 +205,7 @@ static void discovery() {
   uint8_t packet[FRAME_MAX],id[8];uint32_t board_id;
   int n=transport.receive(packet,sizeof(packet));
   if(n<=0||!readBeacon(packet,size_t(n),frequency,board_id,id))return;
+  quietReturn.heard(millis()); // Also count unpaired receivers and a full list.
   int entry=-1;
   for(unsigned i=0;i<entry_count;++i)if(verifyBeacon(packet,size_t(n),entries[i].session)){entry=int(i);break;}
   unsigned pos=0;while(pos<seen_count&&memcmp(id,seen[pos].id,8))++pos;
@@ -353,7 +359,7 @@ bool command(const char* text,char* reply,size_t cap){
 #endif
       else {sender.allowFSK(fsk_enabled);
         if(!sender.begin(image,info,session,id))result="ERR invalid transfer request";
-        else {transfer_clock.start(transferNowMs());screen=Screen::Sending;dirty=true;result="OK transfer started";}
+        else {directTimer.active=false;transfer_clock.start(transferNowMs());screen=Screen::Sending;dirty=true;result="OK transfer started";}
       }
     }
   }else if(sender.active()||upload_active||screen==Screen::Confirm||transitioning())result="ERR busy: ota cancel or ota put abort first";
@@ -428,6 +434,7 @@ bool command(const char* text,char* reply,size_t cap){
 #include "M1UI.inc"
 #endif
 void begin(NodePrefs* p,void (*restoreUI)()){
+  progress.begin(renderProgress);
   prefs=p;restore_ui=restoreUI;nv_ready=nv.begin("lora-sender",false);
   fsk_enabled=nv_ready&&nv.getBool("fsk",false);
   if(nv_ready&&nv.getBytesLength("sessions")==sizeof(entries))nv.getBytes("sessions",entries,sizeof(entries));
@@ -439,6 +446,7 @@ void begin(NodePrefs* p,void (*restoreUI)()){
   compactBegin();
 #endif
 }
+#include "../lora_ota/AfterTransfer.inc"
 void loop(bool quiet){
   transferNowMs();uint32_t now=millis();
   if(!enabled){
@@ -454,25 +462,25 @@ void loop(bool quiet){
   m1Poll(); // Normal UITask is suspended while OTA owns the display/radio.
   now=millis(); // Button actions may have scheduled a transition during this poll.
 #endif
-  if(leave_pending&&uint32_t(now-requested_at)>=500){
+  if ((automaticReturn() || (leave_pending && uint32_t(now-requested_at)>=500)) && progress.release()) {
+    quietReturn.cancel();
     leave_pending=false;image.close();
     if(restoreRadio()){enabled=false;have_session=false;memset(&session,0,sizeof(session));if(restore_ui)restore_ui();return;}
     message("Radio restore failed; retry ota companion");
   }
   uint32_t interval=display.isEink()?5000:1000;
   if(screen==Screen::Sending){
-    // Refresh only before a new exchange, never while waiting for an ACK.
-#ifdef THINKNODE_M1
-    if(sender.active()&&!sender.waiting()&&(m1_redraw||uint32_t(now-last_paint)>=interval))paint();
-#else
-    if(sender.active()&&!sender.waiting()&&uint32_t(now-last_paint)>=interval)paint();
-#endif
     if(sender.active()&&!sender.waiting())transport.sampleNoise();
     sender.tick(transport);
-    if(!sender.active()){transfer_clock.stop(transferNowMs());image.close();screen=Screen::Result;message(sender.state()==Sender::State::Complete?"Transfer complete":"Transfer aborted");}
-  }else if(screen!=Screen::Confirm){discovery();transport.sampleNoise();}
+    if(sender.active())directProgress(selected_file);
+    if(!sender.active())finishDirect();
+  }else if(screen!=Screen::Confirm){
+    if(!quietReturn.active())discovery();
+    transport.sampleNoise();
+  }
+  if(screen==Screen::Sending || !progress.release()) return;
 #ifdef THINKNODE_M1
-  // Menus respond promptly; transfer refresh stays at 5s between ACK exchanges.
+  // Menu updates resume after the last progress frame.
   if(screen!=Screen::Sending&&dirty&&
      (m1_redraw||uint32_t(millis()-last_paint)>=interval))paint();
 #else

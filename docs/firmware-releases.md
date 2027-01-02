@@ -5,6 +5,28 @@ Legacy filenames in `../../firmware` use `COMPANION_VERSION` and `REPEATER_VERSI
 Firmware and Make read the release numbers from `src/helpers/FirmwareVersions.h`.
 Ordinary `make` and `make install` never contact GitHub.
 
+## HSM companion release
+
+For 3.8.2 the version and history are already set. Run from the checkout
+root on main, with the current HSMv1-User-Guide.pdf beside the checkout or
+in the root. Leave HSM_RELEASE_TAG unset. Review the files when prompted
+by sync and type `commit` to accept them.
+
+```sh
+bash HSMv1-Release.sh sync
+env BUILD_CPUS=32 BUILD_WORKERS=4 bash HSMv1-Release.sh build-companion
+bash HSMv1-Release.sh check
+bash HSMv1-Release.sh push
+bash HSMv1-Release.sh publish
+```
+
+For future companion releases, run `version` after sync with only the
+middle number increased. The script selects meshcore-v1.19-hsm-companion-<version>
+and uses the latest CHANGELOG.txt entry to identify that tag on later runs.
+The package requires every HSM companion, one guide and release metadata.
+It excludes legacy companions, repeaters and sensors. The ten-hop simulation
+uses a generated 1 MB image, so no prior repeater build is required.
+
 ## Permanent combined release
 
 Run the checked-in launcher on `main` in MeshCore-git. A copy beside MeshCore-git
@@ -15,7 +37,7 @@ the checkout. Set RELEASE_GUIDE to a specific PDF if both copies differ.
 ```sh
 bash HSMv1-Release.sh status
 bash HSMv1-Release.sh sync
-bash HSMv1-Release.sh version 2.9.3 3.8.1 2.8.4
+bash HSMv1-Release.sh version 2.9.4 3.8.2 2.8.4
 env BUILD_CPUS=32 BUILD_WORKERS=4 bash HSMv1-Release.sh build
 bash HSMv1-Release.sh check
 bash HSMv1-Release.sh push
@@ -30,14 +52,24 @@ bash HSMv1-Release.sh publish
   staging the rest of those files. Move unrelated files out of the checkout.
   The script never stashes, resets or force-pushes.
 - Version takes the HSM repeater, HSM companion and legacy receiver numbers,
-  in that order. Identical numbers do nothing. A subsequent version change
-  creates a local commit. The independent legacy companion release stays
+  in that order. It commits the new numbers and one entry at the top of
+  [CHANGELOG.txt](../CHANGELOG.txt) together. Repeating the same tag and
+  numbers does nothing. The independent legacy companion release stays
   separate. The combined package includes HSM companions and both repeater
-  families plus legacy sensors. Add optional notes in
-  `docs/releases/<tag>.md` and commit them before building.
-- The default tag is meshcore-v1.19-hsm-<repeater>. For a companion-only
+  families plus legacy sensors.
+- Run `version` after syncing the changes for a release. For a written summary,
+  include `docs/releases/<tag>.md` in that sync. Use short paragraphs or
+  bullets. Version converts these to plain text. Without notes it uses Git
+  subjects since the previous tag and lists affected paths for generic sync
+  commits. If the tag is unavailable locally, it starts at the commit that
+  introduced the previous entry. Review the printed entry. If you change
+  code or notes afterwards, edit the entry and sync before building.
+  Build, check, push and publish verify the latest heading and versions.
+  They never edit the history.
+- The combined tag is meshcore-v1.19-hsm-<repeater>. For a combined
   follow-up, set HSM_RELEASE_TAG to the same tag with a fresh suffix such as
-  -r2 for every step. Keep any existing tag and stage intact.
+  -r2 for every step. Run `version` even for a new suffix with unchanged
+  numbers. Keep any existing tag and stage intact.
 - Build requires a clean checkout without platformio.local.ini. It checks
   the targets, tests, builds and stages the selected assets and one guide
   under ../../firmware/releases/<tag>. To select only core targets use
@@ -63,6 +95,7 @@ bash HSMv1-Release.sh publish
 | `make release-build-combined RELEASE_TAG=TAG RELEASE_GUIDE=../HSMv1-User-Guide.pdf` | Stage the combined release with one PDF |
 | `make release-build-hsm RELEASE_TAG=TAG` | Stage HSM images only |
 | `make release-build RELEASE_TAG=TAG` | Clean-build each selected environment; stage a complete release |
+| `make release-build-hsm-companion RELEASE_TAG=TAG` | Stage only HSM companion images |
 | `make release-build-companion RELEASE_TAG=TAG` | Stage legacy and HSM companion images |
 | `make release-publish RELEASE_TAG=TAG` | Upload, verify, then make that staged release public |
 
@@ -82,7 +115,7 @@ The compiler job count is the CPU budget divided by the worker count, rounded do
 ```sh
 make hsm BUILD_CPUS=32 BUILD_WORKERS=4
 make install-hsm BUILD_CPUS=16 BUILD_WORKERS=2
-env BUILD_CPUS=32 BUILD_WORKERS=4 bash ../HSMv1-Release-v7.sh build
+env BUILD_CPUS=32 BUILD_WORKERS=4 bash HSMv1-Release.sh build
 ```
 
 Use `BUILD_WORKERS=1` for sequential environments. Lower `BUILD_CPUS` if

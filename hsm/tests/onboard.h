@@ -266,7 +266,12 @@ static void onboard(bool single=false,bool alternate=false,Trial trial=Trial::No
   plan(false); assert(c.picking());
   unsigned picked=now; c.select(image,info);
   auto drive=[&]() {
+    unsigned displayed=0;
     while(now<180000000 && !c.result()) {
+      unsigned current=c.displayBytes(src.app);
+      assert(c.imageSize()==info.size && current>=displayed && current<=info.size);
+      if (!c.displayPhase()) assert(c.transferring());
+      displayed=current;
       which=0; radio=hw[0];
       c.tick(src.app,src.own,src.id,management,discover);
       if (trial==Trial::Cancel && firstWrite && !c.result()) {
@@ -303,7 +308,7 @@ static void onboard(bool single=false,bool alternate=false,Trial trial=Trial::No
     return;
   }
   if (trial==Trial::Cancel) {
-    assert(firstWrite && !targetRadio.done && strstr(out,"Cancelled"));
+    assert(firstWrite && !targetRadio.done && strstr(out,"Cancelled") && !c.succeeded());
     advance(now+200000,0);
     for (unsigned i=0;i<=hops;i++) {
       assert(!site[i].app.busy() && !site[i].app.temporaryActive() && !site[i].own.reserved());
@@ -328,6 +333,7 @@ static void onboard(bool single=false,bool alternate=false,Trial trial=Trial::No
   assert(settings==writes && targetRadio.done && flash==image.bin && arms==1);
   assert(parts==(benchHops ? 1 : path ? (info.size+149855)/149856 : 2));
   assert(!strncmp(out,"LoRaOTA complete",16));
+  assert(c.succeeded() && c.displayBytes(src.app)==info.size);
   if (info.size>10000) {
     assert(acksLost==1 && configs && (benchHops || statusFrames) && firstWrite-armedAt<200000);
     if (parts>1) assert(fallbacks>=parts-1);

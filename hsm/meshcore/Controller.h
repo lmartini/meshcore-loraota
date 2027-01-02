@@ -321,8 +321,22 @@ public:
   bool busy() const { return step!=Idle; }
   bool picking() const { return step==Pick; }
   bool result() const { return step==Result; }
+  bool succeeded() const { return result() && !strcmp(message,"LoRaOTA complete"); }
   bool transferring() const { return step==Sending || step==Fire; }
   unsigned hops() const { return count; }
+  const char* displayPhase() const {
+    if (step==Sending) return nullptr;
+    if (step==ReleasePath) return "Verifying";
+    if (step==Fire) return "Starting links";
+    if (step>=TargetLogin) return "Arming target";
+    if (step==Budget) return "Checking budget";
+    return "Setting up route";
+  }
+  unsigned imageSize() const { return info.size; }
+  unsigned displayBytes(const TransferCLI& local) const {
+    if (step==ReleasePath) return offset+length;
+    return offset+(step==Sending ? std::min(length,local.progress()) : 0);
+  }
   const uint8_t* destination() const { return targetNode.id; }
   void dismiss() { if (result()) { file=nullptr; transition(Idle,0); } }
   void select(lora_sender::ImageReader& reader,const lora_sender::ImageInfo& inspected) {

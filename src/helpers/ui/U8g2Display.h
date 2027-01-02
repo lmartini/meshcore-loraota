@@ -113,6 +113,16 @@ public:
     return _u8g2.getStrWidth(str);
   }
 
+#ifdef LILYGO_TECHO_CARD
+  // Full-buffer mode, rotation 0. Yield between 72-byte I2C page writes.
+  void sendProgressPages() {
+    for (unsigned page=0; page<_u8g2.getBufferTileHeight(); ++page) {
+      _u8g2.updateDisplayArea(0,page,_u8g2.getBufferTileWidth(),1);
+      yield();
+    }
+  }
+#endif
+
   void endFrame() override {
     _u8g2.sendBuffer();
   }

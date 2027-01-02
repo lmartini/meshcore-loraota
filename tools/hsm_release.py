@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import textwrap
 
 if __package__:
     from . import firmware_release as fw
@@ -16,6 +17,7 @@ else:
 REPO = 'lmartini/meshcore-loraota'
 SUBJECT = 'HSM v1 , untested.'
 HEADER = Path('src/helpers/FirmwareVersions.h')
+CHANGELOG = Path('CHANGELOG.txt')
 GUIDE = 'HSMv1-User-Guide.pdf'
 ROLES = ('HSM_REPEATER', 'HSM_COMPANION', 'LORAOTA')
 FORMATS = ('v1.19.0-HSMv1-v', 'v1.19.0-hsm-v', 'v1.19.0-LoraOTA-v')
@@ -45,8 +47,23 @@ def versions(header=HEADER):
     return tuple(result)
 
 
+def companion_tag(numbers):
+    return TAG_PREFIX + 'companion-' + numbers[1]
+
+
 def tag_for(numbers):
-    tag = os.environ.get('HSM_RELEASE_TAG', TAG_PREFIX + numbers[0])
+    # Infer a companion-only bump, then keep that choice across invocations
+    # using the committed history. Explicit combined release tags still work.
+    tag = os.environ.get('HSM_RELEASE_TAG')
+    if tag is None:
+        current = versions()
+        same_receivers = numbers[0] == current[0] and numbers[2] == current[2]
+        if same_receivers and (numbers[1] != current[1] or
+                               (CHANGELOG.exists() and history()[2][0] == companion_tag(numbers))):
+            return companion_tag(numbers)
+        return TAG_PREFIX + numbers[0]
+    if tag == companion_tag(numbers):
+        return tag
     require(re.fullmatch(re.escape(TAG_PREFIX + numbers[0]) + r'(?:-[a-zA-Z0-9_]+)*', tag),
             'Use the derived tag or append a unique suffix, for example -r2.')
     return tag
@@ -66,6 +83,62 @@ def describe(nums):
     return f'HSM {nums[0]}, companion {nums[1]}, LoRaOTA {nums[2]}'
 
 
+def history():
+    text = CHANGELOG.read_text(encoding='utf-8')
+    entries = list(re.finditer(r'^\[(meshcore-[\w.-]+)\]$', text, re.M))
+    tags = [m[1] for m in entries]
+    require(tags and tags[0].startswith(TAG_PREFIX), 'Missing HSM heading in CHANGELOG.txt.')
+    require(len(tags) == len(set(tags)), 'Duplicate tag in CHANGELOG.txt.')
+    start = entries[0].start()
+    return text[:start], text[start:], tags
+
+
+def check_history(tag, numbers):
+    _, body, _ = history()
+    require(body.startswith(f'[{tag}]\n{describe(numbers)}\n- '),
+            f'CHANGELOG.txt does not start with {tag} and {describe(numbers)}. '
+            'Check HSM_RELEASE_TAG and run version before building.')
+
+
+def changes(tag, previous):
+    # Release notes take precedence over commit subjects. Only use tracked text.
+    notes = f'docs/releases/{tag}.md'
+    if git('ls-tree', '--name-only', 'HEAD', '--', notes):
+        prose = git('show', 'HEAD:' + notes)
+        items = []
+        for line in prose.splitlines():
+            line = line.strip()
+            if not line or line.startswith('#'):
+                items.append('')
+            elif line.startswith(('- ', '* ')):
+                items.append(line[2:])
+            elif items and items[-1]:
+                items[-1] += ' ' + line
+            else:
+                items.append(line)
+        items = [re.sub(r'\[([^]]+)\]\([^)]+\)', r'\1', s).replace('**', '').replace('`', '')
+                 for s in items if s]
+        if items:
+            return items
+
+    # A fresh checkout may lack tags (sync fetches main with --no-tags).
+    ref = 'refs/tags/' + previous
+    if git('tag', '--list', previous) and ancestor(ref, 'HEAD'):
+        base = ref
+    else:
+        base = git('log', '-1', '--format=%H', '-S[' + previous + ']', '--', CHANGELOG)
+        require(base, 'Cannot find the previous release. Add release notes in ' + notes)
+    subjects = git('log', '--reverse', '--no-merges', '--format=%s', base + '..HEAD').splitlines()
+    items = list(dict.fromkeys(s for s in subjects if s and s != SUBJECT))
+    # The standard sync commit deliberately has a generic subject.
+    if SUBJECT in subjects or not items:
+        paths = git('diff', '--name-only', '-z', base, 'HEAD').split('\0')
+        areas = sorted({'/'.join(p.split('/')[:2]) for p in paths if p and p != str(CHANGELOG)})
+        if areas:
+            items.append('Changed files and directories include ' + ', '.join(areas) + '.')
+    return items or ['Version update only.']
+
+
 def bump(numbers):
     clean()
     old = versions()
@@ -73,13 +146,20 @@ def bump(numbers):
                 for n in numbers), 'Specify three x.y.z release numbers.')
     require(len(FORMATS[1] + numbers[1]) < 20, 'Companion version exceeds the device info field.')
     require(all(len(n) <= 10 for n in numbers), 'Release number is too long for small displays.')
-    if old == numbers:
+    new_tag = tag_for(numbers)
+    intro, body, tags = history()
+    if old == numbers and new_tag == tags[0]:
+        check_history(new_tag, numbers)
         print('Already set:', describe(numbers))
         return
     for a, b in zip(old, numbers):
         require(tuple(map(int, a.split('.'))) <= tuple(map(int, b.split('.'))), 'Refusing a version downgrade.')
-    new_tag = tag_for(numbers)
+    require(new_tag not in tags, f'{new_tag} already recorded. Set HSM_RELEASE_TAG with a fresh suffix.')
     require(not git('tag', '--list', new_tag), f'{new_tag} already exists. Use a new release tag.')
+    bullets = [textwrap.fill(s, width=78, initial_indent='- ', subsequent_indent='  ',
+                             break_long_words=False, break_on_hyphens=False)
+               for s in changes(new_tag, tags[0])]
+    entry = '\n'.join([f'[{new_tag}]', describe(numbers), *bullets])
     text = HEADER.read_text()
     for key, prev, new in zip(ROLES, old, numbers):
         prefix = f'#define MC_{key}_RELEASE '
@@ -88,9 +168,15 @@ def bump(numbers):
         tmp = Path(d) / HEADER.name
         tmp.write_text(text)
         require(versions(tmp) == numbers, 'Version update failed')
+        log = Path(d) / CHANGELOG.name
+        log.write_text(intro + entry + '\n\n' + body, encoding='utf-8')
+        log.chmod(CHANGELOG.stat().st_mode & 0o777)
         tmp.chmod(HEADER.stat().st_mode & 0o777)
         tmp.replace(HEADER)
-    run('git', 'commit', '-m', SUBJECT, '-m', describe(numbers), '--', HEADER)
+        log.replace(CHANGELOG)
+    check_history(new_tag, numbers)
+    run('git', 'commit', '-m', SUBJECT, '-m', describe(numbers), '--', HEADER, CHANGELOG)
+    print(entry)
     print('Release tag:', new_tag)
 
 
@@ -208,15 +294,20 @@ def check(stage, tag, nums):
     docs = [a for a in manifest['artifacts'] if a['file'] == GUIDE]
     require(len(docs) == 1 and docs[0].get('kind') == 'user-guide' and
             fw.digest(stage / GUIDE) == fw.digest(guide()), 'Guide missing or changed since build.')
-    core, full = matrix('core', nums), matrix('all', nums)
+    core = matrix('core', nums)
     assets = [a for a in manifest['artifacts'] if a['file'] != GUIDE]
     actual = {(a['environment'], a['file']) for a in assets}
     missing = set(manifest.get('unavailable_hsm', []))
     pairs = lambda spec: {(e, f) for e, files in spec.items() for f in files}
-    require(len(assets) == len(actual) and pairs(core) <= actual <= pairs(full), 'Wrong assets or incomplete core.')
-    if actual == pairs(core) and not missing:
+    require(len(assets) == len(actual), 'Duplicate firmware assets.')
+    if tag == companion_tag(nums):
+        expected = {(e, f) for e, f in pairs(core) if '_hsm_companion_' in e}
+        require(actual == expected and not missing, 'Expected exactly the HSM companion images.')
+    elif actual == pairs(core) and not missing:
         print('Core package only.')
     else:
+        full = matrix('all', nums)
+        require(pairs(core) <= actual <= pairs(full), 'Wrong assets or incomplete core.')
         require(all('_hsm_repeater' in n for n in missing) and missing <= (full.keys() - core.keys()) and
                 actual == {(e, f) for e, f in pairs(full) if e not in missing}, 'Unreported or partial builds.')
     for env, name in actual:
@@ -232,6 +323,9 @@ def check(stage, tag, nums):
 
 def build(action, stage, tag, nums):
     clean()
+    companion = action == 'build-companion'
+    require(companion == (tag == companion_tag(nums)),
+            'Use build-companion for a companion tag and build, build-core or build-available for combined tags.')
     require(not stage.exists(), f'Existing release directory {stage}. Keep it or move it aside first.')
     require(not Path('platformio.local.ini').exists(), 'Remove local PlatformIO overrides from this release checkout.')
     pdf = guide()
@@ -245,7 +339,7 @@ def build(action, stage, tag, nums):
             require(re.fullmatch('[1-9][0-9]*', os.environ[key]), key + ' must be a positive integer.')
     cpus = os.environ.get('BUILD_CPUS') or str(os.cpu_count() or 1)
     os.environ['BUILD_CPUS'] = cpus
-    profile = 'core' if action == 'build-core' else 'all'
+    profile = 'core' if companion or action == 'build-core' else 'all'
     matrix(profile, nums)
     initial = git('rev-parse', 'HEAD')
     run(pio, '--version')
@@ -260,14 +354,22 @@ def build(action, stage, tag, nums):
     require(initial == git('rev-parse', 'HEAD'), 'Checkout changed during preflight.')
     stage.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=stage.parent, prefix='.' + tag + '.') as tmp:
-        run('make', 'release-build-combined', 'HSM_PROFILE=' + profile,
+        target = 'release-build-hsm-companion' if companion else 'release-build-combined'
+        run('make', target, 'HSM_PROFILE=' + profile,
             'HSM_ALLOW_PARTIAL=' + str(int(action == 'build-available')),
             'RELEASE_TAG=' + tag, 'RELEASE_REPO=' + REPO, 'RELEASE_DIR=' + tmp,
             'RELEASE_GUIDE=' + str(pdf), 'PIO=' + pio)
-        run('make', '-C', 'hsm/tests', 'board-check')
-        run('make', '-C', 'hsm/tests', 'file-check')
-        run('hsm/tests/board-test', env=dict(os.environ, HSM_BENCH_HOPS='10',
-            HSM_TEST_BIN=str(Path('.pio/build/Heltec_E290_hsm_repeater/firmware.bin').resolve())))
+        # A fresh companion build has no RAK library directory or repeater BIN.
+        env = dict(os.environ)
+        if companion:
+            env.setdefault('BOARD_CRYPTO', str(Path(
+                '.pio/libdeps/Heltec_E290_hsm_companion_ble_wifi_ota/Crypto').resolve()))
+            env.pop('HSM_TEST_BIN', None)  # onboard.h generates a 1 MB image
+        for test in ('board-check', 'file-check'):
+            run('make', '-C', 'hsm/tests', test, env=env)
+        if not companion:
+            env['HSM_TEST_BIN'] = str(Path('.pio/build/Heltec_E290_hsm_repeater/firmware.bin').resolve())
+        run('hsm/tests/board-test', env=dict(env, HSM_BENCH_HOPS='10'))
         require(initial == git('rev-parse', 'HEAD'), 'HEAD changed during build.')
         check(Path(tmp) / tag, tag, nums)
         require(not stage.exists(), 'Another build already staged this release.')
@@ -291,7 +393,7 @@ def push(tag, nums):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=('status','sync','version','build','build-core',
-                                         'build-available','check','push','publish'))
+                                         'build-available','build-companion','check','push','publish'))
     parser.add_argument('numbers', nargs='*', help='version only: HSM_REPEATER HSM_COMPANION LEGACY_OTA')
     args = parser.parse_args()
     require(len(args.numbers) == (3 if args.action == 'version' else 0),
@@ -315,6 +417,7 @@ def main():
         bump(tuple(args.numbers))
         return
     tag = tag_for(nums)
+    check_history(tag, nums)
     stage = Path('../../firmware/releases').resolve() / tag
     if args.action.startswith('build'):
         build(args.action, stage, tag, nums)

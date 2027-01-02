@@ -10,6 +10,8 @@ void loop(bool radio_quiescent);
 void prepareBatterySleep();
 #endif
 bool active();
+bool displayPending();
+bool displayWorker();
 bool transitioning();
 const char* notification();
 bool command(const char* text,char* reply,size_t capacity);

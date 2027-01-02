@@ -62,7 +62,11 @@ static void quietPins(bool hold) {
     radio.clearDio1Action();
     radio_sleep_cookie = radio.sleep(false) == 0 ? RADIO_ASLEEP : 0;
 #ifdef DISPLAY_CLASS
-    display.turnOff(); // retain the e-paper image; do not refresh at low voltage
+    // Never wait for the panel at cutoff. quietPins cuts VEXT directly.
+#ifdef MESHCORE_LORA_OTA_COMPANION
+    if (!companion_ota::displayPending())
+#endif
+      display.turnOff();
 #endif
     if (sensors.getLocationProvider()) sensors.getLocationProvider()->stop();
     Wire.end();

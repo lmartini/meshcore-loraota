@@ -433,6 +433,10 @@ static void loopCore() {
 
 #if defined(DISPLAY_CLASS) && defined(EINK_REFRESH_LOOP)
 static void loopDuringDisplayRefresh() {
+#ifdef MESHCORE_LORA_OTA_COMPANION
+  // GxEPD2 invokes this hook in the task that started the panel refresh.
+  if (companion_ota::displayWorker()) return;
+#endif
   static bool active = false;
   if (active) return;
 #ifdef MESHCORE_LORA_OTA_COMPANION
@@ -468,7 +472,7 @@ void loop() {
 #endif
 #ifdef DISPLAY_CLASS
 #ifdef MESHCORE_LORA_OTA_COMPANION
-  if (!companion_ota::active())
+  if (!companion_ota::active() && !companion_ota::displayPending())
 #endif
     ui_task.loop();
 #endif

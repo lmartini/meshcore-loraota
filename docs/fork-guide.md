@@ -51,7 +51,12 @@ firmware files before formatting or changing layouts.
    can capture the reply to an outgoing arm command; discovery alone does not
    supply the key. The nRF52 reply advertises a ten-second transition grace period.
 5. Enter sender mode, select the receiver/session and matching firmware, and send.
-6. Return to companion mode and verify the updated receiver's version and operation.
+6. Verify the updated receiver's version and operation after the companion returns.
+   A successful direct transfer starts a 30-second wait for beacon silence on
+   the same frequency. Each recognized LoRaOTA beacon restarts the wait,
+   including receivers without a saved session. Use `ota companion` to exit
+   immediately. Leaving the result screen for another operation cancels the
+   timer. Failed and cancelled transfers remain in sender mode.
 
 Read [receiver details](lora-ota.md). An interrupted single-bank nRF52 application
 write cannot restore the old application. Retain the session and retry with the

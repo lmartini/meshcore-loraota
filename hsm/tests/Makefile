@@ -40,6 +40,7 @@ board-check: board.cpp onboard.h routing.h
 		../../src/helpers/esp32/lora_ota/Receiver.cpp $(foreach f,$(CRYPTO_SRC),"$(BOARD_CRYPTO)/$(f).cpp") -o board-test
 	./board-test
 check: hsm-sim unit survey transfer parity portable
+	sh ../../tests/transfer_display/run.sh
 	./transfer
 	./unit
 	./survey
