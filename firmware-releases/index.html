@@ -253,6 +253,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../E290-BLE-WIFI-README/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    E290 BLE / Wi-Fi companion with LoRa OTA sender — v2.7.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../HSMv1/" class="md-nav__link">
         
   
@@ -581,6 +608,17 @@
       Table of contents
     </label>
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#hsm-companion-release" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        HSM companion release
+      
+    </span>
+  </a>
+  
+</li>
       
         <li class="md-nav__item">
   <a href="#permanent-combined-release" class="md-nav__link">
@@ -1109,10 +1147,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_28" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_29" >
         
           
-          <label class="md-nav__link" for="__nav_28" id="__nav_28_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_29" id="__nav_29_label" tabindex="0">
             
   
   
@@ -1130,8 +1168,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_28_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_28">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_29_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_29">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1296,6 +1334,34 @@
     
   
     Meshcore v1.19 hsm 2.9
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/meshcore-v1.19-hsm-companion-3.8.2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Meshcore v1.19 hsm companion 3.8.2
   
 
     
@@ -1567,6 +1633,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#hsm-companion-release" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        HSM companion release
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#permanent-combined-release" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1695,6 +1772,23 @@
 Legacy filenames in <code>../../firmware</code> use <code>COMPANION_VERSION</code> and <code>REPEATER_VERSION</code>.
 Firmware and Make read the release numbers from <code>src/helpers/FirmwareVersions.h</code>.
 Ordinary <code>make</code> and <code>make install</code> never contact GitHub.</p>
+<h2 id="hsm-companion-release">HSM companion release</h2>
+<p>For 3.8.2 the version and history are already set. Run from the checkout
+root on main, with the current HSMv1-User-Guide.pdf beside the checkout or
+in the root. Leave HSM_RELEASE_TAG unset. Review the files when prompted
+by sync and type <code>commit</code> to accept them.</p>
+<pre><code class="language-sh">bash HSMv1-Release.sh sync
+env BUILD_CPUS=32 BUILD_WORKERS=4 bash HSMv1-Release.sh build-companion
+bash HSMv1-Release.sh check
+bash HSMv1-Release.sh push
+bash HSMv1-Release.sh publish
+</code></pre>
+<p>For future companion releases, run <code>version</code> after sync with only the
+middle number increased. The script selects meshcore-v1.19-hsm-companion-<version>
+and uses the latest CHANGELOG.txt entry to identify that tag on later runs.
+The package requires every HSM companion, one guide and release metadata.
+It excludes legacy companions, repeaters and sensors. The ten-hop simulation
+uses a generated 1 MB image, so no prior repeater build is required.</p>
 <h2 id="permanent-combined-release">Permanent combined release</h2>
 <p>Run the checked-in launcher on <code>main</code> in MeshCore-git. A copy beside MeshCore-git
 also works. The launcher loads the Python code from the checkout. No old patch
@@ -1702,7 +1796,7 @@ or checksum is needed. Keep the current HSMv1-User-Guide.pdf beside or inside
 the checkout. Set RELEASE_GUIDE to a specific PDF if both copies differ.</p>
 <pre><code class="language-sh">bash HSMv1-Release.sh status
 bash HSMv1-Release.sh sync
-bash HSMv1-Release.sh version 2.9.3 3.8.1 2.8.4
+bash HSMv1-Release.sh version 2.9.4 3.8.2 2.8.4
 env BUILD_CPUS=32 BUILD_WORKERS=4 bash HSMv1-Release.sh build
 bash HSMv1-Release.sh check
 bash HSMv1-Release.sh push
@@ -1717,14 +1811,24 @@ bash HSMv1-Release.sh publish
   staging the rest of those files. Move unrelated files out of the checkout.
   The script never stashes, resets or force-pushes.</li>
 <li>Version takes the HSM repeater, HSM companion and legacy receiver numbers,
-  in that order. Identical numbers do nothing. A subsequent version change
-  creates a local commit. The independent legacy companion release stays
+  in that order. It commits the new numbers and one entry at the top of
+  <a href="../CHANGELOG.txt">CHANGELOG.txt</a> together. Repeating the same tag and
+  numbers does nothing. The independent legacy companion release stays
   separate. The combined package includes HSM companions and both repeater
-  families plus legacy sensors. Add optional notes in
-  <code>docs/releases/&lt;tag&gt;.md</code> and commit them before building.</li>
-<li>The default tag is meshcore-v1.19-hsm-<repeater>. For a companion-only
+  families plus legacy sensors.</li>
+<li>Run <code>version</code> after syncing the changes for a release. For a written summary,
+  include <code>docs/releases/&lt;tag&gt;.md</code> in that sync. Use short paragraphs or
+  bullets. Version converts these to plain text. Without notes it uses Git
+  subjects since the previous tag and lists affected paths for generic sync
+  commits. If the tag is unavailable locally, it starts at the commit that
+  introduced the previous entry. Review the printed entry. If you change
+  code or notes afterwards, edit the entry and sync before building.
+  Build, check, push and publish verify the latest heading and versions.
+  They never edit the history.</li>
+<li>The combined tag is meshcore-v1.19-hsm-<repeater>. For a combined
   follow-up, set HSM_RELEASE_TAG to the same tag with a fresh suffix such as
-  -r2 for every step. Keep any existing tag and stage intact.</li>
+  -r2 for every step. Run <code>version</code> even for a new suffix with unchanged
+  numbers. Keep any existing tag and stage intact.</li>
 <li>Build requires a clean checkout without platformio.local.ini. It checks
   the targets, tests, builds and stages the selected assets and one guide
   under ../../firmware/releases/<tag>. To select only core targets use
@@ -1783,6 +1887,10 @@ bash HSMv1-Release.sh publish
 <td>Clean-build each selected environment; stage a complete release</td>
 </tr>
 <tr>
+<td><code>make release-build-hsm-companion RELEASE_TAG=TAG</code></td>
+<td>Stage only HSM companion images</td>
+</tr>
+<tr>
 <td><code>make release-build-companion RELEASE_TAG=TAG</code></td>
 <td>Stage legacy and HSM companion images</td>
 </tr>
@@ -1804,7 +1912,7 @@ and a maximum of four workers. Fewer targets reduce the worker count.
 The compiler job count is the CPU budget divided by the worker count, rounded down.</p>
 <pre><code class="language-sh">make hsm BUILD_CPUS=32 BUILD_WORKERS=4
 make install-hsm BUILD_CPUS=16 BUILD_WORKERS=2
-env BUILD_CPUS=32 BUILD_WORKERS=4 bash ../HSMv1-Release-v7.sh build
+env BUILD_CPUS=32 BUILD_WORKERS=4 bash HSMv1-Release.sh build
 </code></pre>
 <p>Use <code>BUILD_WORKERS=1</code> for sequential environments. Lower <code>BUILD_CPUS</code> if
 compiler processes cause swapping. Use one Make or release invocation per

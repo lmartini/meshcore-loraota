@@ -13,7 +13,7 @@
         <link rel="canonical" href="https://meshcore-dev.github.io/meshcore/HSMv1/">
       
       
-        <link rel="prev" href="..">
+        <link rel="prev" href="../E290-BLE-WIFI-README/">
       
       
         <link rel="next" href="../LoRaOTA-receiver-ports/">
@@ -234,6 +234,33 @@
     
   
     Documentation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../E290-BLE-WIFI-README/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    E290 BLE / Wi-Fi companion with LoRa OTA sender — v2.7.0
   
 
     
@@ -647,6 +674,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#choose-a-transfer-from-the-sender-menu" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choose a transfer from the sender menu
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#use-the-e290-controls" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -662,6 +700,17 @@
     <span class="md-ellipsis">
       
         Understand the stages
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#automatic-return" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Automatic return
       
     </span>
   </a>
@@ -1760,10 +1809,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_28" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_29" >
         
           
-          <label class="md-nav__link" for="__nav_28" id="__nav_28_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_29" id="__nav_29_label" tabindex="0">
             
   
   
@@ -1781,8 +1830,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_28_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_28">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_29_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_29">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1947,6 +1996,34 @@
     
   
     Meshcore v1.19 hsm 2.9
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/meshcore-v1.19-hsm-companion-3.8.2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Meshcore v1.19 hsm companion 3.8.2
   
 
     
@@ -2552,6 +2629,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#choose-a-transfer-from-the-sender-menu" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choose a transfer from the sender menu
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#use-the-e290-controls" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2567,6 +2655,17 @@
     <span class="md-ellipsis">
       
         Understand the stages
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#automatic-return" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Automatic return
       
     </span>
   </a>
@@ -3265,6 +3364,9 @@ hsm loraota &quot;Valley Sensor&quot;
 4 OTA Valley Sensor +7.25dB
 </code></pre>
 <p>Automatic preview can take at least 15 seconds for the first listen plus 15 seconds for each reachable candidate, in addition to login and paging. A missing management reply can add 45 seconds. Use <code>hsm state</code> while waiting. Automatic update repeats discovery after preview.</p>
+<h3 id="choose-a-transfer-from-the-sender-menu">Choose a transfer from the sender menu</h3>
+<p>On the E290, E290 2W and Wio Tracker L1 Pro, the first four items are <strong>Find receivers</strong>, <strong>HSM LoRaOTA</strong>, <strong>USB file transfer</strong> and <strong>Return to companion</strong>. Legacy builds omit the HSM item. USB file transfer manages files on the local companion only.</p>
+<p>Run <code>hsm route &lt;target&gt;</code> in companion mode first. After the preview succeeds, choose <strong>HSM LoRaOTA</strong> to restore the mesh radio and open the HSM workflow for that target. Automatic routing repeats discovery. Check the target and file before confirming. The existing <code>hsm loraota &lt;target&gt;</code> command also opens this workflow.</p>
 <h3 id="use-the-e290-controls">Use the E290 controls</h3>
 <table>
 <thead>
@@ -3292,12 +3394,12 @@ hsm loraota &quot;Valley Sensor&quot;
 </tr>
 <tr>
 <td>Result</td>
-<td>Tap to dismiss</td>
+<td>Tap to dismiss early</td>
 <td>A short press also dismisses</td>
 </tr>
 </tbody>
 </table>
-<p>Check the target name, role, key prefix, hop count, file, board ID and byte count. Keep the sender powered and reachable. Leave the legacy direct sender screen before using HSM. The HSM picker operates in companion mode.</p>
+<p>Check the target name, role, key prefix, hop count, file, board ID and byte count. Keep the sender powered and reachable. The HSM picker operates in companion mode. The HSM menu item exits the direct sender automatically.</p>
 <h3 id="understand-the-stages">Understand the stages</h3>
 <table>
 <thead>
@@ -3333,7 +3435,11 @@ hsm loraota &quot;Valley Sensor&quot;
 </tr>
 </tbody>
 </table>
-<p><code>hsm state</code> reports the current target, stage, relay count, node and byte progress when available. The panel can pause during radio activity. A growing renewal count in <code>hsm continuous</code> is normal on long uploads.</p>
+<p><code>hsm state</code> reports the current target, stage, relay count, node and byte progress when available. During an update the companion queues the latest screen every two seconds on e-paper or every half second on OLED. A slow display may skip intermediate readings. Direct LoRaOTA uses the same background display task.</p>
+<p>The four HSM controllers show the target, mode, hops, elapsed time, bytes and percentage. Byte counts include completed segments. During transfer, <code>L</code> is the local link speed level, <code>P</code> the scheduling period and <code>ext</code> the number of grant renewals. Retries count local HSM retransmissions for the current reservation. RX and SNR describe the local radio link when available. Use <code>hsm ota</code> on the last relay for its direct LoRaOTA statistics. A growing renewal count is normal on long uploads.</p>
+<h3 id="automatic-return">Automatic return</h3>
+<p>After a successful direct LoRaOTA update, the companion resumes listening at SF7/BW250 on the transfer frequency. It returns to normal companion mode after 30 consecutive seconds without a recognized LoRaOTA beacon. A beacon from any supported receiver on that frequency restarts the timer, including one without a saved key. Leaving the result screen manually cancels the timer.</p>
+<p>For HSM, the final relay handles the direct radio link. The companion stays on MeshCore after path release and dismisses a successful result after 30 seconds. Failed and cancelled jobs stay available for review.</p>
 <blockquote>
 <p>Success requires the final receiver acknowledgment and path release. Verify the running version after reboot. A progress counter at 100% alone does not confirm the installed version.</p>
 </blockquote>
